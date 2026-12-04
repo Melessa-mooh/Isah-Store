@@ -1,3 +1,4 @@
+import { RestockExport, type Restock } from './restock-export'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { BadgeDollarSign, Boxes, CalendarDays, ChartNoAxesCombined, CircleAlert, Wallet } from 'lucide-react'
@@ -34,7 +35,6 @@ export function DashboardPage() {
 }
 
 type Stock = { variantId: string; productName: string; variantLabel: string; categoryName: string; quantity: number; criticalThreshold: number; lowThreshold: number; status: string }
-type Restock = { items: { variantId: string; productName: string; suggestedQuantity?: number; reason?: string }[] }
 export function Inventory() {
   const statusOptions = ['HEALTHY', 'LOW', 'CRITICAL']
   const [status, setStatus] = useState(new URLSearchParams(location.search).get('status') || '')
@@ -51,8 +51,9 @@ export function Inventory() {
   return <><PageTitle section="STORE MANAGEMENT" title="Inventory" description="Review stock levels and plan replenishment." action={<a className="button secondary" href="/api/v1/owner/reports/inventory?format=csv">Export inventory</a>} />
     <div className="filters"><label>Stock status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{statusOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label></div>
     <QueryView result={stock}>{(data) => items(data).length ? <div className="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Critical</th><th>Low</th><th>Status</th></tr></thead><tbody>{items(data).map((entry) => <tr key={entry.variantId}><td>{entry.productName}<small>{entry.variantLabel}</small></td><td>{entry.categoryName}</td><td>{entry.quantity}</td><td>{entry.criticalThreshold}</td><td>{entry.lowThreshold}</td><td><span className={'pill ' + (entry.status === 'HEALTHY' ? 'good' : entry.status === 'LOW' ? 'warning' : 'critical')}>{label(entry.status)}</span></td></tr>)}</tbody></table></div> : <Empty title="No matching stock records" />}</QueryView>
-    <section className="panel section"><div className="section-heading"><h2><Boxes size={22} /> Restock plan</h2></div><form className="actions" onSubmit={generate}><label className="check"><input type="checkbox" name="ai" />Include AI explanations</label><button className="button primary" disabled={busy}>{busy ? 'Generating…' : 'Generate plan'}</button></form>{Boolean(badPlan) && <Failure error={badPlan} />}
-      {plan && (plan.items.length ? <ul className="records plain">{plan.items.map((entry) => <li key={entry.variantId}><div><strong>{entry.productName}</strong>{entry.reason && <p>{entry.reason}</p>}</div><span>{entry.suggestedQuantity ?? 'Quantity needs owner input'}</span></li>)}</ul> : <Empty title="No variants need restocking" />)}
+    <section className="panel section"><div className="section-heading"><h2><Boxes size={22} /> Restock plan</h2></div><form className="actions" onSubmit={generate}><label className="check"><input type="checkbox" name="ai" defaultChecked />Request AI priorities and explanations</label><button className="button primary" disabled={busy}>{busy ? 'Generating…' : 'Generate plan'}</button></form>{Boolean(badPlan) && <Failure error={badPlan} />}
+      {plan && plan.items.length > 0 && <RestockExport plan={plan} />}
+      {plan && (plan.items.length ? <ul className="records plain">{plan.items.map((entry) => <li key={entry.variantId}><div><strong>{entry.productName}</strong>{entry.variantLabel && <span> · {entry.variantLabel}</span>}{entry.priority && <p>Priority: {entry.priority}</p>}{entry.reason && <p>{entry.reason}</p>}</div><span>{entry.suggestedQuantity ?? 'Quantity needs owner input'}</span></li>)}</ul> : <Empty title="No variants need restocking" />)}
     </section>
   </>
 }

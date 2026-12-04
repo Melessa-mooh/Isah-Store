@@ -16,7 +16,7 @@ Isah Store is a mobile-friendly ordering and store management app for my mama sa
 
 - **Monitor sales and collections.** The dashboard shows net sales and verified collections separately so an utang repayment can be tracked without counting it as another sale.
 - **Manage pickups.** Filter orders by customer, date, purchase mode, or pickup status. Open an order to review its items and mark it as preparing, ready, or completed.
-- **Review stock.** Check inventory by variant, filter by stock status, and request a restocking plan.
+- **Review stock.** Check inventory by variant, filter by stock status, and request a restocking plan. The planned inventory service flags low and critical variants and calculates suggested quantities from owner-defined targets. AI helps prioritize those items and explain the recommendations. The owner can download a returned plan as CSV for Excel or Sheets, export JSON, or print and save it as a PDF.
 - **Review accounts and receipts.** View customers and credit applications, inspect payment evidence, and confirm or reject a submitted receipt.
 
 ## Technology stack

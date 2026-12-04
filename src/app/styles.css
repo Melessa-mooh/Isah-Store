@@ -194,3 +194,11 @@ tbody tr:last-child td,tfoot td,tfoot th { border-bottom:0 }
 .review-dialog { width:min(520px, calc(100% - 28px)); color:inherit }
 .review-dialog::backdrop { background:#0d291dcc }
 
+
+.restock-print { display: none }
+@media print {
+  body:has(.restock-print) > :not(.restock-print) { display: none !important }
+  .restock-print { display: block; color: black }
+  .restock-print table { margin-top: 1rem; min-width: 0; overflow-wrap: anywhere }
+  .restock-print tr { break-inside: avoid }
+}
