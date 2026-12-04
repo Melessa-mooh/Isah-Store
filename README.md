@@ -1,6 +1,6 @@
 # Isah Store
 
-Isah Store is a mobile-friendly ordering and store management app for a Philippine sari-sari store. Customers can use the storefront to plan a pickup, choose cash or *utang* (store credit), and track what they owe. The owner workspace brings orders, stock levels, credit accounts, and payment receipts into one place.
+Isah Store is a mobile-friendly ordering and store management app for my mama sari-sari store. Customers can use the storefront to plan a pickup, choose cash or *utang* (store credit), and track what they owe. The owner workspace brings orders, stock levels, credit accounts, and payment receipts into one place.
 
 **Project status:** The customer and owner interfaces are implemented and still being polished. Google sign-in has a local server implementation. Live purchases, inventory updates, and financial records depend on the planned store backend.
 
