@@ -29,8 +29,8 @@ svg { flex:none }
 .side-nav,.sidebar-extra { display:grid; gap:4px }
 .sidebar-extra { margin-top:25px }
 .side-nav a,.sidebar-extra a,.workspace,.collapse-button { display:flex; align-items:center; gap:11px; min-height:43px; padding:8px 10px; border-radius:10px; color:#405247; text-decoration:none; font-size:.875rem; font-weight:650 }
-.side-nav a:hover,.sidebar-extra a:hover,.workspace:hover,.collapse-button:hover { background:#f0f5f0 }
-.side-nav a.active,.sidebar-extra a.active { color:#194a32; background:#e6f0e7; font-weight:770 }
+.side-nav a:hover:not(.active),.sidebar-extra a:hover:not(.active) { background:#f0f5f0 }
+.side-nav a.active,.sidebar-extra a.active { font-weight:770 }
 .side-nav .count { margin-left:auto; position:static }
 .animated-icon { display:inline-grid; place-items:center; flex:none; line-height:0 }
 .side-bottom { margin-top:auto; padding-top:18px }
@@ -49,51 +49,18 @@ strong.desktop-context { color:#22372a }
 .separator { color:#849488 }
 .mobile-brand,.mobile-tabs,.owner-menu,.mobile-owner-list { display:none!important }
 .icon-button { position:relative; display:grid; place-items:center; width:42px; height:42px; border:1px solid var(--line); border-radius:11px; color:var(--green); background:white; text-decoration:none; flex:none }
-.icon-button:hover,.button.secondary:hover { background:#eff5ef; border-color:#c6d8c9 }
 .count { position:absolute; right:-5px; top:-5px; min-width:19px; height:19px; padding:0 4px; display:grid; place-items:center; border-radius:20px; background:#235c43; color:#fff; font-size:.66rem; line-height:1; border:1px solid white }
 .main { width:min(100%,1510px); margin-inline:auto; padding:30px clamp(20px,3.1vw,46px) 58px }
 .page-title { display:flex; justify-content:space-between; align-items:end; gap:14px; margin-bottom:23px }
 .eyebrow { display:block; color:#35634b; font-size:.72rem; letter-spacing:.16em; font-weight:800; margin-bottom:8px }
 .page-title p,.section-heading p { color:var(--muted); font-size:.9rem; margin-top:6px }
-.hero { position:relative; isolation:isolate; display:grid; grid-template-columns:1fr .95fr; min-height:299px; overflow:hidden; background:var(--dark); color:white; border-radius:20px }
-.hero-content { position:relative; z-index:1; align-self:center; padding:30px clamp(23px,4vw,55px) }
-.hero-location { display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border:1px solid #7d9f8b; background:#ffffff12; border-radius:20px; font-size:.75rem; color:#e0eee1; margin-bottom:13px }
-.hero h2 { font-size:clamp(2.2rem,4.25vw,4.3rem); line-height:.98; font-weight:780; letter-spacing:-.064em }
-.hero p { color:#deebdf; font-size:.95rem; margin:13px 0 19px; max-width:335px }
+.hero { position:relative; isolation:isolate; display:grid; grid-template-columns: .88fr 1.12fr; min-height:310px; overflow:hidden; border-radius:26px; background:linear-gradient(115deg,#ffffffbf,#ddfff0a6 48%,#96decb8c); color:#103e35; border:1px solid #ffffffed; box-shadow:inset 0 1px 0 white,0 14px 44px #22645212; backdrop-filter:blur(24px) }
+.hero-content { position:relative; z-index:1; align-self:center; padding:30px 0 30px clamp(23px,3vw,46px) }
+.hero-location { display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border:1px solid #ffffffdc; background:#ffffff91; border-radius:20px; font-size:.75rem; color:#215544; margin-bottom:13px }
+.hero h1 { font-size:clamp(2.2rem,4.25vw,4.3rem); line-height:.98; font-weight:780; letter-spacing:-.064em }
+.hero p { color:#335b51; font-size:.95rem; margin:13px 0 19px; max-width:335px }
 .button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:8px 14px; border:1px solid transparent; border-radius:10px; font-size:.875rem; font-weight:730; line-height:1.2; text-align:center; text-decoration:none; transition:background-color .16s,border-color .16s }
-.primary { background:var(--green); color:white }
-.primary:hover { background:var(--dark) }
-.secondary { background:#fff; color:var(--green); border-color:var(--line) }
-.hero-button { background:#fff4d7; color:#264c35 }
-.hero-button:hover { background:#ffe7ae }
 .compact { padding:5px 9px; min-height:36px }
-.storefront { position:relative; height:278px; width:min(100%,390px); align-self:end; justify-self:center }
-.art-orbit { position:absolute; bottom:-52px; left:3%; width:94%; height:335px; background:#276247; border-radius:50%; border:1px solid #6a967c55 }
-.art-sun { position:absolute; right:15%; top:16px; width:62px; aspect-ratio:1; background:#e6bb69; border-radius:50%; opacity:.85 }
-.art-cloud { position:absolute; height:7px; border-radius:12px; background:#aac9a6; opacity:.7 }
-.cloud-left { width:53px; top:45px; left:12% }
-.cloud-right { width:37px; top:89px; right:11% }
-.building { position:absolute; width:63%; height:191px; bottom:25px; left:19%; z-index:2 }
-.store-sign { position:absolute; display:flex; align-items:center; justify-content:center; gap:6px; width:83%; height:37px; top:0; left:8.5%; border:3px solid #f6e1a3; border-radius:7px 7px 0 0; background:#274e37; color:#fff0bd; font-weight:850; font-size:clamp(.58rem,1.18vw,.9rem); letter-spacing:.19em; z-index:3 }
-.awning { display:flex; position:absolute; top:35px; left:0; width:100%; height:36px; z-index:3; filter:drop-shadow(0 4px 0 #30261638) }
-.awning i { flex:1; background:#fff0b7; border-radius:2px 2px 8px 8px }
-.awning i:nth-child(even) { background:#d8874d }
-.store-wall { position:absolute; inset:58px 4% 7px; display:flex; align-items:end; justify-content:center; gap:9%; padding:12px 8% 0; background:#eacb8c; border:4px solid #b18f58 }
-.shop-window { flex:1; height:79%; background:#36654b; border:4px solid #a66d3b; margin-bottom:11px; display:grid; grid-template-rows:1fr 1fr; padding-inline:3px }
-.merch { display:flex; align-items:end; justify-content:space-around; gap:2px; border-bottom:2px solid #d8bb79; padding-bottom:1px }
-.merch i { width:12%; height:65%; border-radius:2px 2px 0 0; background:#f3dda1 }
-.merch i:nth-child(3n+1) { height:54%; background:#edaa66 }
-.merch i:nth-child(3n+2) { height:76%; background:#adca92 }
-.shop-door { width:30%; height:87%; background:linear-gradient(#315d46 73%,#c8854e 73%); border:4px solid #a66d3b; position:relative }
-.shop-door i { position:absolute; top:58%; right:11%; width:4px; height:15px; background:#f6e1a3; border-radius:5px }
-.store-base { position:absolute; bottom:0; left:0; right:0; height:9px; border-radius:5px; background:#e3b575 }
-.art-ground { position:absolute; left:5%; right:6%; bottom:14px; height:24px; border-radius:50%; background:#153c2b; opacity:.65 }
-.plant { position:absolute; bottom:27px; width:37px; height:60px; z-index:3 }
-.plant-left { left:10% }.plant-right { right:8%; transform:scale(.86) }
-.plant i { display:block; position:absolute; width:15px; height:35px; left:11px; top:0; background:#96b37a; border-radius:80% 0 70% 20%; transform:rotate(-9deg) }
-.plant i:nth-child(2) { transform:rotate(35deg); left:20px; top:8px; background:#c1c88a }
-.plant i:nth-child(3) { transform:rotate(-44deg); left:3px; top:10px; background:#84a36b }
-.plant b { display:block; position:absolute; width:32px; height:24px; bottom:0; left:3px; background:#d99860; border-radius:3px 3px 10px 10px }
 .shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin:17px 0 27px }
 .shortcut,.metric { display:flex; align-items:center; gap:11px; min-width:0; padding:15px; border:1px solid var(--line); border-radius:var(--radius); background:white; color:#25362b; text-decoration:none; box-shadow:0 1px 2px #1a3e2210 }
 .shortcut:hover { border-color:#9cb9a4; background:#fbfdfb }
@@ -156,7 +123,7 @@ tbody tr:last-child td,tfoot td,tfoot th { border-bottom:0 }
 @media (max-width:1100px) {
   .shell { grid-template-columns:205px minmax(0,1fr) }
   .product-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
-  .hero-content { padding-inline:29px }
+  .hero-content { padding-inline:22px 0 }
 }
 @media (max-width:850px) {
   .shell,.shell.collapsed { display:block }
@@ -167,7 +134,7 @@ tbody tr:last-child td,tfoot td,tfoot th { border-bottom:0 }
   .mobile-owner-list { padding:8px 16px; border-bottom:1px solid var(--line); background:white }
   .mobile-tabs { display:grid!important; grid-template-columns:repeat(5,minmax(0,1fr)); position:fixed; bottom:0; left:0; right:0; z-index:4; background:#fff; border-top:1px solid var(--line); padding:4px 4px max(5px,env(safe-area-inset-bottom)) }
   .mobile-tabs a { display:grid; gap:3px; justify-items:center; align-content:center; min-height:49px; padding:3px; text-decoration:none; color:#45564a; font-size:.75rem; border-radius:10px }
-  .mobile-tabs a.active { background:#e6f1e8; color:#245840 }
+
   .main { padding-bottom:85px }.topbar { height:65px }
 }
 @media (max-width:590px) {
@@ -175,11 +142,7 @@ tbody tr:last-child td,tfoot td,tfoot th { border-bottom:0 }
   .header-actions { gap:5px }.header-actions .button { padding-inline:8px; gap:4px }
   .icon-button { width:37px; height:39px }.sign-in svg { display:none }
   .hero { min-height:auto; grid-template-columns:1fr }.hero-content { padding:21px 19px 0 }
-  .hero h2 { font-size:2.65rem }.hero p { margin-block:10px 13px }
-  .storefront { height:193px; width:min(100%,295px); margin-top:-6px }
-  .art-orbit { height:236px; bottom:-40px }.building { height:145px; bottom:21px }
-  .store-sign { height:30px; font-size:.64rem }.awning { top:29px;height:27px }.store-wall { top:44px }
-  .art-sun { width:46px;top:3px }.cloud-left { left:9%;top:20px }.cloud-right { right:6%;top:69px }
+  .hero h1 { font-size:2.65rem }.hero p { margin-block:10px 13px }
   .shortcuts { grid-template-columns:1fr; gap:7px; margin:13px 0 20px }
   .shortcut { padding:8px 10px }.shortcut-icon { width:37px; height:37px }
   .page-title { align-items:start; flex-wrap:wrap; margin-bottom:17px }
@@ -211,3 +174,108 @@ tbody tr:last-child td,tfoot td,tfoot th { border-bottom:0 }
 .variant-group button { margin-top: 10px }
 .inventory-editor summary { color: var(--green); cursor: pointer }
 .inventory-message { margin-bottom: 12px; color: var(--green); font-weight: 650 }
+
+/* Translucent surfaces share the same backdrop across both workspaces. */
+:root {
+  --green: #155a49;
+  --line: #c5dad1;
+  --muted: #435c54;
+  --radius: 18px;
+  --glass: linear-gradient(120deg, #ffffffcf, #ffffff85);
+  --glass-shadow: inset 0 1px 0 #ffffffda, 0 8px 28px #1b5f5010;
+}
+body {
+  background:
+    radial-gradient(ellipse at 4% 13%, #a4e5d4aa, transparent 49%),
+    radial-gradient(ellipse at 88% 0%, #ffdeb6a8, transparent 48%),
+    radial-gradient(ellipse at 90% 84%, #a5d6ee80, transparent 50%),
+    #eaf5ef;
+  background-attachment: fixed;
+}
+.sidebar, .topbar, .mobile-tabs, .mobile-owner-list {
+  background: #ffffff8c;
+  border-color: #ffffffde;
+  backdrop-filter: blur(24px) saturate(135%);
+}
+.topbar { position: relative; z-index: 2 }
+.mobile-tabs, .mobile-owner-list { background: #f6fffae6 }
+.shortcut, .metric, .panel, .table-wrap, .empty, .product, .records:not(.plain) {
+  background: var(--glass);
+  border-color: #ffffffeb;
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px);
+}
+dialog.panel { background: #f6fffbf5 }
+input, select, textarea {
+  background-color: #ffffffb8;
+  border-color: #b9d1c8;
+}
+:is(.button, .icon-button, .scene-control, .workspace, .collapse-button,
+    :where(.side-nav, .sidebar-extra, .mobile-tabs) a.active) {
+  --tint: rgb(216 246 237 / 44%);
+  --glint: rgb(255 255 255 / 86%);
+  --rim: rgb(255 255 255 / 92%);
+  --edge: rgb(33 109 91 / 22%);
+  --lift: 0 4px 10px rgb(25 85 74 / 10%);
+  color: #104f42;
+  border: 1px solid var(--rim);
+  background:
+    linear-gradient(165deg, var(--glint), transparent 43%),
+    linear-gradient(115deg, #ffffff20 22%, #ffffff06 47%, #ffffff26 83%),
+    var(--tint);
+  -webkit-backdrop-filter: blur(15px) saturate(155%);
+  backdrop-filter: blur(15px) saturate(155%);
+  box-shadow:
+    inset 0 1px 1px var(--glint),
+    inset 0 -2px 4px rgb(20 93 75 / 12%),
+    0 0 0 1px var(--edge), var(--lift);
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+.button:is(.primary, .hero-button), .side-nav a.active,
+.sidebar-extra a.active, .mobile-tabs a.active {
+  --tint: rgb(0 70 55 / 91%);
+  --glint: rgb(195 255 231 / 36%);
+  --rim: rgb(210 255 235 / 70%);
+  --edge: rgb(10 87 67 / 40%);
+  --lift: 0 5px 13px rgb(0 74 56 / 21%);
+  color: white;
+  text-shadow: 0 1px 2px #00312866;
+}
+.button.hero-button { min-height: 48px; padding-inline: 20px; border-radius: 15px }
+.collapse-button { margin-block: 10px 2px }
+@media (hover: hover) {
+  :is(.button, .icon-button, .scene-control, .workspace, .collapse-button):hover:not(:disabled) {
+    --lift: 0 6px 16px rgb(18 92 75 / 21%);
+    --rim: white;
+    transform: translateY(-1px);
+  }
+}
+:is(.button, .icon-button, .scene-control, .workspace, .collapse-button):active:not(:disabled) {
+  transform: translateY(1px);
+  --lift: inset 0 2px 5px rgb(5 57 47 / 22%);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.button, .icon-button, .scene-control, .workspace, .collapse-button):is(:hover, :active):not(:disabled) {
+    transform: none;
+  }
+}
+.shortcut { transition: transform .18s ease, background-color .18s ease }
+.shortcut-icon { box-shadow: inset 0 1px 1px #fff, 0 3px 10px #15382c0a }
+.mint { background: #c1ead9 }
+.cream { background: #ffe3ae }
+.blue { background: #cce6fb }
+.product-photo { background: #ffffff7a }
+th { background: #def0e9ad }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .shortcut:hover { transform: translateY(-3px); background: #ffffffdf }
+}
+@media (max-width:590px) {
+  .hero-content { padding: 23px 22px 0 }
+  .hero h1 { font-size: clamp(2rem, 9.6vw, 2.8rem) }
+  .hero p { max-width: 30ch }
+  .hero .shop-scene { width: min(100%, 380px) }
+  .mobile-tabs { box-shadow: 0 -5px 22px #1c493a12 }
+}
+@media print {
+  body { background: white }
+}

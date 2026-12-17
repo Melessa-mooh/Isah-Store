@@ -44,6 +44,13 @@ export async function connect(uri, database) {
     ]) {
       await db.collection(table).createIndex({ createdAt: -1 })
     }
+    // Preserve existing grants and disabled accounts on older installations.
+    await db.collection('users').updateMany(
+      { role: { $exists: false } }, { $set: { role: 'CUSTOMER' } },
+    )
+    await db.collection('users').updateMany(
+      { status: { $exists: false } }, { $set: { status: 'ACTIVE' } },
+    )
     for (const table of ['orders', 'notifications', 'payments', 'ledger']) {
       await db.collection(table).createIndex({ userId: 1, createdAt: -1 })
     }

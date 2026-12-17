@@ -1,20 +1,22 @@
+import { startSession } from './google-auth.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core'
 import { MongoClient } from 'mongodb'
-import { createStore } from './store.mjs'
+import { createStore, registerAccount } from './store.mjs'
 import sharp from 'sharp'
 
 test('Store API against isolated MongoDB', async (t) => {
   const rs = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
   const client = await MongoClient.connect(rs.getUri())
   const db = client.db('isah_store')
-  const app = createStore({ MONGODB_URI: rs.getUri() }, (req) => {
-    const id = req.headers['test-account']
-    if (id)
-      return { id, role: id === 'owner' ? 'OWNER' : 'CUSTOMER', legalName: id }
-  })
+  await db.collection('users').insertMany([
+    { _id: 'owner', legalName: 'owner', role: 'OWNER' },
+    { _id: 'bob', legalName: 'bob' },
+  ])
+  const cookies = new Map(['owner', 'alice', 'bob'].map(id => [id, 'isah_session=' + startSession(id)]))
+  const app = createStore({ MONGODB_URI: rs.getUri() })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {
@@ -26,7 +28,7 @@ test('Store API against isolated MongoDB', async (t) => {
   const base = 'http://127.0.0.1:' + server.address().port + '/api/v1'
   async function call(path, user, body, key, method) {
     const headers = { origin: 'http://127.0.0.1:5173' }
-    if (user) headers['test-account'] = user
+    if (user) headers.cookie = cookies.get(user)
     if (key) headers['Idempotency-Key'] = key
     const multipart = body instanceof FormData
     if (!multipart) headers['Content-Type'] = 'application/json'
@@ -42,9 +44,26 @@ test('Store API against isolated MongoDB', async (t) => {
         : null,
     }
   }
+  assert.equal(await registerAccount(db, { id: 'alice', legalName: 'alice', role: 'OWNER' }), 'CUSTOMER')
+  assert.equal((await call('/me', 'bob')).data.role, 'CUSTOMER')
+  assert.equal(await registerAccount(db, { id: 'owner', legalName: 'owner' }), 'OWNER')
+  cookies.set('logout', 'isah_session=' + startSession('alice'))
+  assert.equal((await call('/me', 'logout')).status, 200)
+  assert.equal((await call('/auth/logout', 'logout', {})).status, 204)
+  assert.equal((await call('/me', 'logout')).status, 401)
   assert.equal((await call('/owner/dashboard')).status, 401)
   assert.equal((await call('/owner/dashboard', 'alice')).status, 403)
   assert.equal((await call('/products')).data.content.length, 0)
+  for (const path of ['inventory', 'customers', 'orders', 'payments', 'notifications', 'credit/applications'])
+    assert.equal((await call('/owner/' + path, 'alice')).status, 403)
+  for (const path of ['products', 'categories', 'inventory/adjustments', 'inventory/restock-plan'])
+    assert.equal((await call('/owner/' + path, 'alice', { role: 'OWNER' })).status, 403)
+  assert.equal((await call('/me', 'alice', { role: 'OWNER' }, null, 'PATCH')).status, 404)
+  assert.equal((await call('/me', 'alice')).data.role, 'CUSTOMER')
+  assert.equal((await call('/me/orders', 'owner')).status, 200)
+  await db.collection('users').updateOne({ _id: 'owner' }, { $set: { role: 'CUSTOMER' } })
+  assert.equal((await call('/owner/dashboard', 'owner')).status, 403)
+  await db.collection('users').updateOne({ _id: 'owner' }, { $set: { role: 'OWNER' } })
   const created = await call('/owner/products', 'owner', {
     categoryId: 'rice',
     name: 'Test rice',

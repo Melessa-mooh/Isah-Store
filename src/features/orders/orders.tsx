@@ -1,3 +1,4 @@
+import { Dropdown } from '../../shared/dropdown'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, dateLabel, items, label, money, patch, query, useApi, type Collection } from '../../shared/api'
@@ -21,8 +22,10 @@ export function Orders({ owner = false }: { owner?: boolean }) {
       setParams(filters)
     }}>
       {owner && <label>Customer<input name="q" defaultValue={params.get('q') ?? ''} placeholder="Search by name" /></label>}
-      <label>Pickup status<select name="status" defaultValue={params.get('status') ?? ''}><option value="">All statuses</option>{statuses.map((status) => <option key={status} value={status}>{label(status)}</option>)}</select></label>
-      <label>Purchase mode<select name="mode" defaultValue={params.get('mode') ?? ''}><option value="">All modes</option><option value="CASH">Cash</option><option value="UTANG">Utang</option></select></label>
+      <label>Pickup status<Dropdown label="Pickup status" name="status" defaultValue={params.get('status') ?? ''}
+        options={[{value: '', label: 'All statuses'}, ...statuses.map(value => ({value, label: label(value)}))]} /></label>
+      <label>Purchase mode<Dropdown label="Purchase mode" name="mode" defaultValue={params.get('mode') ?? ''}
+        options={[{value: '', label: 'All modes'}, {value: 'CASH', label: 'Cash'}, {value: 'UTANG', label: 'Utang'}]} /></label>
       {owner && <><label>From<input type="date" name="from" defaultValue={params.get('from') ?? ''} /></label><label>To<input type="date" name="to" defaultValue={params.get('to') ?? ''} /></label></>}
       <button className="button primary">Apply filters</button>
     </form>

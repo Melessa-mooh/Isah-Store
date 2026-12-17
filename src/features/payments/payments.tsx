@@ -1,3 +1,4 @@
+import { Dropdown } from '../../shared/dropdown'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, dateLabel, items, label, money, post, useApi, type Collection } from '../../shared/api'
 import { Empty, Failure, PageTitle, QueryView } from '../../shared/ui'
@@ -44,7 +45,8 @@ export function Payments({ history = false }: { history?: boolean }) {
   }
   return <><PageTitle title={history ? 'Transaction history' : 'Payments'} description={history ? 'Review your submitted and verified payments.' : 'Use a configured payment method or pay cash in store.'} />
     {!history && <section className="panel form-page"><h2>Credit repayment</h2><QueryView result={credit}>{(account) => account?.outstanding ? <p>Outstanding balance <strong>{money.format(account.outstanding)}</strong></p> : <p>No outstanding balance.</p>}</QueryView>
-    <QueryView result={methods}>{(configured) => <><p>Pay cash in store to receive a recorded receipt.</p>{credit.data?.cycleId && credit.data.outstanding > 0 && <form className="form-stack" onSubmit={submit}><label>Payment method<select required value={selected} disabled={pending} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a payment method</option>{items(configured).filter((entry) => entry.type !== 'CASH').map((entry) => <option key={entry.id} value={entry.id}>{label(entry.type)}</option>)}</select></label>
+    <QueryView result={methods}>{(configured) => <><p>Pay cash in store to receive a recorded receipt.</p>{credit.data?.cycleId && credit.data.outstanding > 0 && <form className="form-stack" onSubmit={submit}><label>Payment method<Dropdown label="Payment method" required value={selected} disabled={pending} onChange={setSelected}
+        options={[{value: '', label: 'Choose a payment method'}, ...items(configured).filter(entry => entry.type !== 'CASH').map(entry => ({value: String(entry.id), label: label(entry.type)}))]} /></label>
     {method && <>{method.recipientDisplay && <p>Recipient <strong>{method.recipientDisplay}</strong></p>}{method.qrUrl && <img className="qr" src={method.qrUrl} alt="Configured payment QR code" />}<label>Amount in PHP<input name="amount" type="number" min="0.01" max={credit.data.outstanding} step="0.01" required disabled={pending} /></label><label>Payment reference<input name="reference" required disabled={pending} /></label><label>Receipt image<input type="file" name="proof" accept="image/*" required disabled={pending} /></label><button className="button primary" disabled={pending}>{pending ? 'Submitting…' : 'Submit receipt for verification'}</button></>}</form>}</>}</QueryView>
     {Boolean(error) && <Failure error={error} />}{result && <p role="status">Receipt submitted. Payment status is {label(result.status).toLowerCase()}.</p>}</section>}
     <section className="section"><h2>Payment records</h2><QueryView result={payments}>{(data) => <PaymentTable rows={items(data)} />}</QueryView></section>

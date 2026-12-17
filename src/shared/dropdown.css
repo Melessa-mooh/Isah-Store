@@ -1,0 +1,39 @@
+.choice { display: grid; min-width: 0; position: relative; max-width: 100% }
+.filters label:has(.choice) { min-width: 0; max-width: 100% }
+.inline-label .choice { width: min(215px, 100%); flex: 1 1 auto }
+.choice-trigger, .choice-menu [role=option] {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 12px; min-height: 44px; border-radius: 11px; text-align: left;
+}
+.choice-trigger {
+  min-width: 0; background: var(--glass), #e9f8ec70; color: var(--dark);
+  border: 1px solid #aacbbf; box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(16px); transition: border-color .16s, box-shadow .16s;
+}
+.choice-trigger span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.choice svg { flex: none; transition: transform .18s }
+.choice-trigger[aria-expanded=true] svg { transform: rotate(180deg) }
+.choice-trigger:hover:enabled { border-color: var(--green) }
+.choice-trigger:is(:focus-visible,[aria-expanded=true]) { outline: 3px solid #379c7966; outline-offset: 2px }
+.choice-trigger[aria-invalid=true] { border-color: #a63a27 }
+.choice small { color: #953423 }
+.choice input.choice-validation { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; min-height: 0; padding: 0 }
+.choice-menu {
+  position: fixed; inset: auto; margin: 0; padding: 5px; overflow: auto; overscroll-behavior: contain;
+  font: 550 .9rem/1.35 "Inter Variable", system-ui, sans-serif; color: #234537;
+  border: 1px solid #ffffffed; border-radius: 15px;
+  background: linear-gradient(140deg,#fffdf4f7,#effff7eb); backdrop-filter: blur(24px);
+  box-shadow: 0 12px 38px #184d3c30, 0 0 0 1px #28715032;
+  opacity: 0; transform: translateY(-4px);
+  transition: opacity .16s, transform .16s, display .16s allow-discrete, overlay .16s allow-discrete;
+}
+.choice-menu:popover-open { opacity: 1; transform: none }
+@starting-style { .choice-menu:popover-open { opacity: 0; transform: translateY(-4px) } }
+.choice-menu [role=option] { cursor: pointer; overflow-wrap: anywhere }
+.choice-menu [aria-disabled=true] { opacity: .5; cursor: not-allowed }
+.choice-menu [role=option]:hover:not([aria-disabled=true]) { background: #def4e8 }
+.choice-menu [data-active=true] { outline: 2px solid #4b967b; outline-offset: -2px }
+.choice-menu [role=option][aria-selected=true] { background: #c4ecd9; color: #104f39; font-weight: 730 }
+@media (prefers-reduced-motion: reduce) {
+  .choice svg, .choice-trigger, .choice-menu { transition: none }
+}

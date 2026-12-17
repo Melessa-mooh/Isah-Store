@@ -1,6 +1,9 @@
+import { Dropdown } from '../../shared/dropdown'
+import { categoryOptions } from '../catalog/categories'
+import { Storefront } from './storefront'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ClipboardList, CreditCard, MapPin, PackageOpen, Plus, ShoppingBag, Store } from 'lucide-react'
+import { ClipboardList, CreditCard, MapPin, PackageOpen, Plus, ShoppingBag } from 'lucide-react'
 import { items, money, query, useApi, type Collection } from '../../shared/api'
 import { AnimatedIcon, Empty, PageTitle, QueryView } from '../../shared/ui'
 import { useCart } from '../cart/state'
@@ -9,17 +12,6 @@ type Category = { id: string; name: string; parentId?: string | null }
 export type Variant = { id: string; label: string; unit: string; price: number; stockQty?: number; inStock?: boolean }
 export type Product = { id: string; name: string; description?: string; imageUrl?: string; categoryName?: string; variants: Variant[] }
 
-function Storefront() {
-  return <div className="storefront" aria-hidden="true">
-    <div className="art-orbit" /><div className="art-sun" /><div className="art-cloud cloud-left" /><div className="art-cloud cloud-right" />
-    <div className="building"><div className="store-sign"><Store size={17} /> ISAH STORE</div>
-      <div className="awning"><i /><i /><i /><i /><i /><i /><i /></div>
-      <div className="store-wall"><div className="shop-window"><div className="merch"><i/><i/><i/><i/><i/><i/></div><div className="merch"><i/><i/><i/><i/><i/><i/></div></div><div className="shop-door"><i/></div></div>
-      <div className="store-base" />
-    </div>
-    <div className="plant plant-left"><i/><i/><i/><b/></div><div className="plant plant-right"><i/><i/><i/><b/></div><div className="art-ground" />
-  </div>
-}
 const shortcuts = [
   { path: '/store', title: 'Browse the store', description: 'Find everyday essentials', icon: ShoppingBag, color: 'mint' },
   { path: '/orders', title: 'Track orders', description: 'Check your pickup status', icon: ClipboardList, color: 'cream' },
@@ -29,9 +21,9 @@ const shortcuts = [
 export function Home() {
   const products = useApi<Collection<Product>>('/products?size=4')
   return <>
-    <PageTitle section="ISAH STORE" title="Welcome to your neighborhood store" description="Shop everyday essentials and pick up your order in store." />
+
     <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-content"><span className="hero-location"><MapPin size={15} /> In-store pickup</span><h2 id="hero-title">Your sari-sari<br />essentials.</h2><p>From pantry staples to everyday favorites, find what you need at Isah Store.</p>
+      <div className="hero-content"><span className="hero-location"><MapPin size={15} /> In-store pickup</span><h1 id="hero-title">Your sari-sari<br />essentials.</h1><p>Order your everyday favorites online and pick them up at Isah Store.</p>
         <Link className="button hero-button" to="/store"><AnimatedIcon name="store" size={19} /> Shop the store</Link></div>
       <Storefront />
     </section>
@@ -57,7 +49,8 @@ function ProductCard({ product }: { product: Product }) {
     <div className="product-photo">{product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <PackageOpen size={34} aria-hidden="true" />}</div>
     <div className="product-info">
       {product.categoryName && <small>{product.categoryName}</small>}<h3>{product.name}</h3>{product.description && <p>{product.description}</p>}
-      {product.variants.length > 1 && <label className="product-variant">Variant<select value={String(variant.id)} onChange={(event) => { setChoice(event.target.value); setAdded(false) }}>{product.variants.map((entry) => <option key={entry.id} value={entry.id}>{entry.label} · {entry.unit}</option>)}</select></label>}
+      {product.variants.length > 1 && <label className="product-variant">Variant<Dropdown label="Variant" value={String(variant.id)} onChange={id => { setChoice(id); setAdded(false) }}
+        options={product.variants.map(entry => ({ value: String(entry.id), label: entry.label + ' \u00b7 ' + entry.unit }))} /></label>}
       {variant && <div className="product-meta"><strong>{money.format(variant.price)}</strong><span>{variant.label} · {variant.unit}</span></div>}
       <div className="product-bottom"><span className={inStock ? 'pill good' : 'pill'}>{inStock ? 'In stock' : 'Unavailable'}</span><button className="button secondary compact" disabled={!canAdd} onClick={() => { setQuantity(String(variant.id), quantity + 1); setAdded(true) }} aria-label={'Add ' + product.name + ' to cart'}><Plus size={16} />{added ? 'Add another' : 'Add'}</button></div>
       {added && <span className="sr-only" role="status">{quantity} in cart</span>}
@@ -85,7 +78,8 @@ export function Catalog() {
     <form className="filters" onSubmit={(event) => { event.preventDefault(); update({q: search.trim(), page: ''}) }}>
       <label className="search-field"><AnimatedIcon name="search" /><input aria-label="Search products" placeholder="Search products…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <button className="button primary" type="submit">Search</button>
-      <label className="inline-label">Category<select value={category} onChange={(event) => update({category: event.target.value, page: ''})}><option value="">All categories</option>{items(categories.data).map((entry) => <option key={entry.id} value={entry.id}>{entry.parentId ? '↳ ' : ''}{entry.name}</option>)}</select></label>
+      <label className="inline-label">Category<Dropdown label="Category" disabled={categories.isPending} value={category} onChange={category => update({category, page: ''})}
+        options={[{value: '', label: categories.isPending ? 'Loading categories...' : 'All categories'}, ...categoryOptions(items(categories.data))]} /></label>
     </form>
     {categories.isError && !products.isError && <p className="muted" role="status">Categories are temporarily unavailable.</p>}
     <QueryView result={products}>{(records) => <><ProductGrid products={items(records)} />{!Array.isArray(records) && (records.totalPages ?? 0) > 1 && <nav className="pagination" aria-label="Catalog pages"><button className="button secondary" disabled={page === 0} onClick={() => update({page: String(page - 1)})}>Previous</button><span>Page {page + 1} of {records.totalPages}</span><button className="button secondary" disabled={page + 1 >= (records.totalPages ?? 0)} onClick={() => update({page: String(page + 1)})}>Next</button></nav>}</>}</QueryView>

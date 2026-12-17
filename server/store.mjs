@@ -8,7 +8,20 @@ import { payments } from './payments.mjs'
 import { reports } from './reports.mjs'
 import { id, name, ensure, publicRecord } from './common.mjs'
 
-export function createStore(env, resolveAccount = currentAccount) {
+export async function registerAccount(db, { id, legalName, email }) {
+  const user = await db.collection('users').findOneAndUpdate(
+    { _id: id },
+    {
+      $set: { legalName, email },
+      $setOnInsert: { role: 'CUSTOMER', status: 'ACTIVE', createdAt: new Date() },
+    },
+    { upsert: true, returnDocument: 'after' },
+  )
+  ensure(user.status === 'ACTIVE', 'Account unavailable.', 403)
+  return user.role
+}
+
+export function createStore(env) {
   const app = express()
   app.disable('x-powered-by')
   app.enable('case sensitive routing')
@@ -17,29 +30,7 @@ export function createStore(env, resolveAccount = currentAccount) {
   app.locals.close = async () => {
     if (connection) await (await connection).client.close()
   }
-  app.use(googleAuth(env))
-  const router = express.Router({ caseSensitive: true })
-  app.use('/api/v1', router)
-  router.use(async (req, res, next) => {
-    res.set('Cache-Control', 'no-store')
-    res.set('X-Content-Type-Options', 'nosniff')
-    if (!['GET', 'HEAD'].includes(req.method))
-      ensure(req.get('origin') === origin, 'Invalid request origin.', 403)
-    const account = resolveAccount(req)
-    const isPublic =
-      req.method === 'GET' &&
-      ['/products', '/categories', '/health'].includes(req.path)
-    if (!isPublic) {
-      ensure(account, 'Sign in with Google to continue.', 401)
-      const owner = req.path.startsWith('/owner/')
-      if (!req.path.startsWith('/files'))
-        ensure(
-          account.role === (owner ? 'OWNER' : 'CUSTOMER'),
-          'Access denied.',
-          403,
-        )
-    }
-    req.account = account
+  async function database() {
     ensure(
       env.MONGODB_URI,
       'Set MONGODB_URI to connect the store database.',
@@ -53,22 +44,36 @@ export function createStore(env, resolveAccount = currentAccount) {
         503,
       )
     })
-    req.db = await connection
-    if (account) {
-      const { id: _id, ...profile } = account
-      await req.db
-        .collection('users')
-        .updateOne(
-          { _id },
-          {
-            $set: { ...profile, status: 'ACTIVE' },
-            $setOnInsert: { createdAt: new Date() },
-          },
-          { upsert: true },
-        )
+    return connection
+  }
+
+  app.use(googleAuth(env, async profile => registerAccount(await database(), profile)))
+  const router = express.Router({ caseSensitive: true })
+  app.use('/api/v1', router)
+  router.use(async (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    res.set('X-Content-Type-Options', 'nosniff')
+    if (!['GET', 'HEAD'].includes(req.method))
+      ensure(req.get('origin') === origin, 'Invalid request origin.', 403)
+    const isPublic = req.method === 'GET' &&
+      ['/products', '/categories', '/health'].includes(req.path)
+    const session = currentAccount(req)
+    if (!isPublic) ensure(session, 'Sign in with Google to continue.', 401)
+    req.db = await database()
+    if (!isPublic) {
+      const user = await req.db.collection('users').findOne({ _id: session.id })
+      ensure(user?.status === 'ACTIVE' && ['OWNER', 'CUSTOMER'].includes(user.role),
+        'Sign in with Google to continue.', 401)
+      const { role, legalName, email, phone } = user
+      req.account = { id: session.id, role, legalName, email, phone, expiresAt: session.expiresAt }
     }
     next()
   })
+  router.use('/owner', (req, res, next) => {
+    ensure(req.account.role === 'OWNER', 'Access denied.', 403)
+    next()
+  })
+  router.get('/me', (req, res) => res.json(req.account))
   router.use(express.json({ limit: '128kb' }))
   router.get('/health', async (req, res) => {
     await req.db.command({ ping: 1 })

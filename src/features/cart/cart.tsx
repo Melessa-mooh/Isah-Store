@@ -1,3 +1,4 @@
+import { Dropdown } from '../../shared/dropdown'
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
@@ -33,7 +34,8 @@ export function Cart() {
           const row = active?.quote.items.find((item) => String(item.variantId) === line.variantId)
           return <li key={line.variantId}><div><strong>{row?.productName || 'Selected item ' + (index + 1)}</strong>{row?.variantLabel && <p>{row.variantLabel}</p>}{row && <p>{money.format(row.subtotal)}</p>}</div><div className="quantity"><button className="button secondary compact" disabled={pending || line.quantity <= 1} aria-label="Decrease quantity" onClick={() => cart.setQuantity(line.variantId, line.quantity - 1)}>−</button><span>{line.quantity}</span><button className="button secondary compact" disabled={pending} aria-label="Increase quantity" onClick={() => cart.setQuantity(line.variantId, line.quantity + 1)}>+</button><button className="button secondary compact" disabled={pending} onClick={() => cart.setQuantity(line.variantId, 0)}>Remove</button></div></li>
         })}</ul>
-      </div><section className="panel form-stack"><h2>Order summary</h2><label>Purchase mode<select value={mode} disabled={pending} onChange={(event) => { setMode(event.target.value as Mode); setAttempt(undefined); checkout.reset() }}><option value="CASH">Cash at pickup</option><option value="UTANG">Utang</option></select></label>
+      </div><section className="panel form-stack"><h2>Order summary</h2><label>Purchase mode<Dropdown label="Purchase mode" value={mode} disabled={pending} onChange={value => { setMode(value as Mode); setAttempt(undefined); checkout.reset() }}
+        options={[{ value: 'CASH', label: 'Cash at pickup' }, { value: 'UTANG', label: 'Utang' }]} /></label>
       {active && <div className="summary-total"><span>Total</span><strong>{money.format(active.quote.total)}</strong></div>}
       {quote.isError && <Failure error={quote.error} />}{checkout.isError && <Failure error={checkout.error} />}
       {active ? <><button className="button primary" disabled={pending} onClick={() => { if (!placing.current) { placing.current = true; checkout.mutate(active) } }}>{checkout.isPending ? 'Placing order…' : 'Place order'}</button><button className="button secondary" disabled={pending} onClick={() => { checkout.reset(); quote.mutate() }}>Refresh quote</button></> : <button className="button primary" disabled={pending} onClick={() => { checkout.reset(); quote.mutate() }}>{quote.isPending ? 'Checking…' : 'Review order'}</button>}

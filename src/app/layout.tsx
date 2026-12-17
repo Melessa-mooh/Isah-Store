@@ -1,8 +1,8 @@
+import { useAccount, signedOut } from '../features/account/session'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Gift, Lightbulb, PanelLeft, ShieldCheck, Store, UserRound, Wallet } from 'lucide-react'
-import { api, items, post, useApi, type Account, type Collection } from '../shared/api'
+import { api, items, post, useApi, type Collection } from '../shared/api'
 import { AnimatedIcon, Failure, type IconName } from '../shared/ui'
 import { useCart } from '../features/cart/state'
 
@@ -35,8 +35,8 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [logoutError, setLogoutError] = useState<unknown>()
-  const account = useApi<Account>('/me')
-  const authorized = account.data?.role === (isOwner ? 'OWNER' : 'CUSTOMER')
+  const account = useAccount()
+  const authorized = Boolean(account)
   const notifications = useApi<Collection<NotificationSummary & { type?: string }>>(isOwner ? '/owner/notifications' : '/me/notifications', authorized)
   const unread = items(notifications.data).filter((notice) => !notice.readAt)
   const unreadOrders = unread.filter((notice) => notice.type?.startsWith('ORDER')).length
@@ -44,7 +44,6 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
   const cart = useCart()
   const location = useLocation()
   const navigate = useNavigate()
-  const client = useQueryClient()
   const total = cart.lines.reduce((sum, line) => sum + line.quantity, 0)
   const current = [...links].reverse().find((entry) => location.pathname === entry.path)?.title
   const showOwnerNav = mobileOpen && isOwner
@@ -52,8 +51,8 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
     setLogoutError(undefined)
     try {
       await api('/auth/logout', post({}))
-      client.clear()
-      navigate('/')
+      signedOut()
+      navigate('/signin', { replace: true })
     } catch (error) { setLogoutError(error) }
   }
   return <div className={'shell' + (collapsed ? ' collapsed' : '')}>
@@ -69,7 +68,7 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
         <NavLink to="/recommendations" title="Suggest a product"><Lightbulb size={19} /><span>Suggest a product</span></NavLink>
       </div>}
       <div className="side-bottom">
-        <Link to={isOwner ? '/' : '/owner'} className="workspace" title={isOwner ? 'Customer store' : 'Owner workspace'}><ShieldCheck size={19} /><span>{isOwner ? 'Customer store' : 'Owner workspace'}</span></Link>
+        {account?.role === 'OWNER' && <Link to={isOwner ? '/' : '/owner'} className="workspace" title={isOwner ? 'Customer store' : 'Owner workspace'}><ShieldCheck size={19} /><span>{isOwner ? 'Customer store' : 'Owner workspace'}</span></Link>}
         <button className="collapse-button" type="button" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <ChevronRight size={17} /> : <><ChevronLeft size={17} /><span>Collapse sidebar</span></>}</button>
       </div>
     </aside>
@@ -80,7 +79,7 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
           {isOwner && <button className="icon-button owner-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Store management menu" aria-expanded={showOwnerNav}><PanelLeft size={19} /></button>}
           <Link className="icon-button" to={isOwner ? '/owner/notifications' : '/notifications'} aria-label={'Notifications' + (unread.length ? ', ' + unread.length + ' unread' : '')}><AnimatedIcon name="bell" />{unread.length > 0 && <b className="count">{unread.length}</b>}</Link>
           {!isOwner && <Link className="icon-button cart-link" to="/cart" aria-label={'Cart, ' + total + ' items'}><AnimatedIcon name="cart" />{total > 0 && <b className="count">{total}</b>}</Link>}
-          {account.data ? <button type="button" className="button secondary sign-in" onClick={() => void logout()}><UserRound size={17} />Sign out</button> : <Link className="button secondary sign-in" to={isOwner ? '/signin?role=owner' : '/signin'}><UserRound size={17} />Sign in</Link>}
+          {account ? <button type="button" className="button secondary sign-in" onClick={() => void logout()}><UserRound size={17} />Sign out</button> : <Link className="button secondary sign-in" to={isOwner ? '/signin?role=owner' : '/signin'}><UserRound size={17} />Sign in</Link>}
         </div>
       </header>
       {showOwnerNav && <div className="mobile-owner-list" onClick={() => setMobileOpen(false)}><Navigation links={links} className="side-nav" ordersCount={unreadOrders} /></div>}

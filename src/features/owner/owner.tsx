@@ -1,3 +1,4 @@
+import { Dropdown } from '../../shared/dropdown'
 import { InventoryDialog, type Stock, type Editor } from './inventory-dialog'
 import { RestockExport, type Restock } from './restock-export'
 import { useState, type FormEvent } from 'react'
@@ -64,7 +65,8 @@ export function Inventory() {
     <div className="filters">
       <button type="button" className="button primary" disabled={busy} onClick={()=>setEditor({kind:'product'})}>Add product</button>
       <button type="button" className="button secondary" disabled={busy} onClick={()=>setEditor({kind:'category'})}>Add category</button>
-      <label>Stock status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{statusOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label></div>
+      <label>Stock status<Dropdown label="Stock status" value={status} onChange={setStatus}
+        options={[{value: '', label: 'All statuses'}, ...statusOptions.map(value => ({value, label: label(value)}))]} /></label></div>
     <QueryView result={stock}>{(data) => items(data).length ? <div className="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Critical</th><th>Low</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items(data).map((entry) => <tr key={entry.variantId}><td>{entry.productName}<small>{entry.variantLabel}</small></td><td>{entry.categoryName}</td><td>{money.format(entry.price)}</td><td>{entry.quantity} {entry.unit}</td><td>{entry.criticalThreshold}</td><td>{entry.lowThreshold}</td><td>{entry.targetStock ?? "—"}</td><td><span className={'pill ' + (entry.status === 'HEALTHY' ? 'good' : entry.status === 'LOW' ? 'warning' : 'critical')}>{label(entry.status)}</span></td><td><div className="actions">
         <button className="button secondary compact" disabled={busy} onClick={()=>setEditor({kind:'adjust',row:entry})}>Adjust stock</button>
         <button className="button secondary compact" disabled={busy} onClick={()=>setEditor({kind:'edit',row:entry})}>Edit variant</button>

@@ -17,6 +17,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (options.signal?.aborted) throw error
     throw new ApiError('The store service is unavailable. Try again in a moment.', 0)
   }
+  if (path !== '/me' && response.status === 401) window.dispatchEvent(new Event('session-ended'))
+  if (path.startsWith('/owner/') && response.status === 403) window.dispatchEvent(new Event('session-check'))
   if (response.status === 204) return undefined as T
   if (!response.headers.get('content-type')?.includes('json')) {
     throw new ApiError('The store service is unavailable. Try again in a moment.', response.status)
@@ -54,5 +56,5 @@ export function dateLabel(value: string) {
 export function label(value: string) {
   return value.toLowerCase().replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
 }
-export type Account = { id: string; legalName: string; role: 'CUSTOMER' | 'OWNER'; email?: string; phone?: string }
+export type Account = { expiresAt?: number; id: string; legalName: string; role: 'CUSTOMER' | 'OWNER'; email?: string; phone?: string }
 

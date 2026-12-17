@@ -15,7 +15,7 @@ const timer = setInterval(() => {
 }, 60000)
 timer.unref()
 
-export function googleAuth(env) {
+export function googleAuth(env, register) {
   const origin = new URL(env.APP_ORIGIN || 'http://127.0.0.1:5173').origin
   const callback = origin + '/api/v1/auth/google/callback'
   const secure = origin.startsWith('https:')
@@ -35,7 +35,6 @@ export function googleAuth(env) {
       ![
         '/api/v1/auth/google',
         '/api/v1/auth/google/callback',
-        '/api/v1/me',
         '/api/v1/auth/logout',
       ].includes(path)
     )
@@ -52,12 +51,6 @@ export function googleAuth(env) {
     if (req.method !== (path.endsWith('/logout') ? 'POST' : 'GET'))
       return json(405, { message: 'Method unavailable' })
     const sid = cookie(req, 'isah_session')
-    if (path.endsWith('/me')) {
-      const session = sessions.get(sid)
-      return session && session.expires > Date.now()
-        ? json(200, session.account)
-        : json(401, { message: 'Sign in with Google to continue.' })
-    }
     if (path.endsWith('/logout')) {
       if (req.headers.origin !== origin)
         return json(403, { message: 'Invalid origin' })
@@ -128,18 +121,14 @@ export function googleAuth(env) {
       const profile = await response.json()
       if (!profile.sub || profile.email_verified !== true || !profile.email)
         return fail('failed')
-      const id = random()
+      const account = {
+        id: 'google:' + profile.sub,
+        legalName: profile.name || profile.email,
+        email: profile.email,
+      }
+      const role = await register(account)
+      const id = startSession(account.id)
       sessions.delete(sid)
-      const role = env.GOOGLE_OWNER_SUB === profile.sub ? 'OWNER' : 'CUSTOMER'
-      sessions.set(id, {
-        expires: Date.now() + 28800000,
-        account: {
-          id: 'google:' + profile.sub,
-          legalName: profile.name || profile.email,
-          email: profile.email,
-          role,
-        },
-      })
       res.setHeader('Set-Cookie', [
         setCookie('isah_google_flow', '', 0),
         setCookie('isah_session', id, 28800),
@@ -151,7 +140,14 @@ export function googleAuth(env) {
   }
 }
 
+// Called only after Google verification and database registration.
+export function startSession(accountId) {
+  const id = random()
+  sessions.set(id, { expires: Date.now() + 28800000, account: { id: accountId } })
+  return id
+}
+
 export function currentAccount(req) {
   const session = sessions.get(cookie(req, 'isah_session'))
-  return session && session.expires > Date.now() ? session.account : undefined
+  return session && session.expires > Date.now() ? { ...session.account, expiresAt: session.expires } : undefined
 }

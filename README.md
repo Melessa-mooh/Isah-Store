@@ -36,7 +36,7 @@ With Node.js 22.12 or newer, run npm ci and then npm run dev. Open http://127.0.
 
 - **Temporary database** — Leave MONGODB_URI empty or run npm run dev:local. Closing the server discards the data. Use test records only.
 - **Persistent database** — Copy .env.example to .env.local on a fresh checkout. Set MONGODB_URI to your Atlas or replica set connection string and MONGODB_DB to the database name. Restart npm run dev. A failed connection returns an error so you can fix the configuration.
-- **Google access** — Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Register http://127.0.0.1:5173/api/v1/auth/google/callback with Google. Set GOOGLE_OWNER_SUB to the verified owner account subject. Sessions expire after eight hours or a server restart.
+- **Google access** — Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Register http://127.0.0.1:5173/api/v1/auth/google/callback with Google. Sessions expire after eight hours or a server restart.
 - **Separate processes** — npm run api listens on loopback port 8080 by default. Run npm run web in a second terminal with API_PROXY_TARGET pointing to that server. Production hosting needs a same-origin proxy for /api/v1 and an SPA fallback.
 - **Checks** — npm test runs against an isolated MongoDB replica set. npm run build checks TypeScript and bundles the frontend. GET /api/v1/health checks database connectivity.
 
@@ -51,3 +51,13 @@ Owner requests require the Google owner session. For POST and PATCH requests, us
 ## Still in development
 
 Credit onboarding, signed agreement creation, payment method setup, reversals, email delivery, gift administration, AI explanations and owner editing screens remain in progress. Credit checkout requires an active agreement and credit cycle. Online repayments require a configured payment method. Production deployment also needs persistent sessions and owner MFA.
+
+## Store owner access
+
+New accounts start as customers. Sign in with Google and check the full `google:` ID and email at `/api/v1/me` against the existing MongoDB users record. On a trusted server, confirm the target database in `.env.local` and replace SUBJECT with the verified numeric Google ID.
+
+```sh
+node --env-file=.env.local server/set-role.mjs google:SUBJECT OWNER
+```
+
+Use CUSTOMER to revoke access. Refresh after changes. Existing grants are preserved. GOOGLE_OWNER_SUB no longer grants access. Restrict database writes to trusted administrators and the backend.

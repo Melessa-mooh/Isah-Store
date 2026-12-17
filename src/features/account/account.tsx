@@ -1,18 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useAccount } from './session'
+import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { Bell, FileText, Gift, History, Lightbulb, UserRound } from 'lucide-react'
-import { api, ApiError, dateLabel, items, label, money, patch, post, useApi, type Account, type Collection } from '../../shared/api'
-import { Empty, Failure, PageTitle, QueryView, SignInNotice } from '../../shared/ui'
-
-export function Access({ children, owner = false }: { children: ReactNode; owner?: boolean }) {
-  const me = useApi<Account>('/me')
-  if (me.isPending) return <Empty title="Checking your session…" />
-  if (me.error instanceof ApiError && me.error.status === 401) return <SignInNotice owner={owner} />
-  if (me.isError) return <><Failure error={me.error} retry={() => { void me.refetch() }} /><SignInNotice owner={owner} /></>
-  if (me.data.role !== (owner ? 'OWNER' : 'CUSTOMER')) return <Empty title="This page requires a different account" />
-  return children
-}
+import { api, dateLabel, items, label, money, patch, post, useApi, type Account, type Collection } from '../../shared/api'
+import { Empty, Failure, PageTitle, QueryView } from '../../shared/ui'
 
 export function Auth({ register = false }: { register?: boolean }) {
   const [params] = useSearchParams()
@@ -38,7 +30,8 @@ const accountLinks = [
   ['/history', 'Transaction history', History], ['/notifications', 'Notifications', Bell],
 ] as const
 export function More() {
-  return <><PageTitle section="YOUR ACCOUNT" title="More" /><div className="shortcuts">{accountLinks.map(([to, title, Icon]) => <Link className="shortcut" to={to} key={to}><span className="shortcut-icon mint"><Icon size={22} /></span><strong>{title}</strong></Link>)}</div><Link className="button secondary" to="/owner">Owner workspace</Link></>
+  const account = useAccount()
+  return <><PageTitle section="YOUR ACCOUNT" title="More" /><div className="shortcuts">{accountLinks.map(([to, title, Icon]) => <Link className="shortcut" to={to} key={to}><span className="shortcut-icon mint"><Icon size={22} /></span><strong>{title}</strong></Link>)}</div>{account?.role === 'OWNER' && <Link className="button secondary" to="/owner">Owner workspace</Link>}</>
 }
 export function Profile() {
   const account = useApi<Account>('/me')

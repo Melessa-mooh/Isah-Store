@@ -1,3 +1,4 @@
+import { Dropdown } from '../../shared/dropdown'
 import { createPortal } from 'react-dom'
 import { useState } from 'react'
 
@@ -38,9 +39,8 @@ export function RestockExport({ plan }: { plan: Restock }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return <div className="actions">
-    <label>Export format<select value={format} onChange={event => setFormat(event.target.value)}>
-      <option value="csv">CSV (Excel or Sheets)</option><option value="json">JSON</option><option value="pdf">Print / save as PDF</option>
-    </select></label>
+    <label>Export format<Dropdown label="Export format" value={format} onChange={setFormat}
+      options={[{value: 'csv', label: 'CSV (Excel or Sheets)'}, {value: 'json', label: 'JSON'}, {value: 'pdf', label: 'Print / save as PDF'}]} /></label>
     <button className="button secondary" type="button" onClick={download}>{format === 'pdf' ? 'Print restock plan' : 'Download restock plan'}</button>
     {createPortal(<section className="restock-print"><h1>Isah Store restock plan</h1>
       {plan.summary && <p>{plan.summary}</p>}

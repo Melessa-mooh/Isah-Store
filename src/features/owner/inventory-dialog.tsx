@@ -1,3 +1,5 @@
+import { Dropdown } from '../../shared/dropdown'
+import { categoryOptions } from '../catalog/categories'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -159,16 +161,8 @@ function Adjustment({ row }: { row: Stock }) {
       <div className="inventory-fields">
         <label>
           Action
-          <select
-            name="direction"
-            value={direction}
-            onChange={(event) => setDirection(event.target.value)}
-          >
-            <option value="add">Add stock</option>
-            <option value="remove" disabled={!row.quantity}>
-              Remove stock
-            </option>
-          </select>
+          <Dropdown label="Action" name="direction" value={direction} onChange={setDirection}
+            options={[{value: 'add', label: 'Add stock'}, {value: 'remove', label: 'Remove stock', disabled: !row.quantity}]} />
         </label>
         <label>
           Quantity
@@ -344,35 +338,21 @@ export function InventoryDialog({
                   editor.kind === 'product' ? (
                     <label>
                       Category
-                      <select name="categoryId" required>
-                        <option value="">Choose a category</option>
-                        {items(data).map((c) => (
-                          <option
-                            disabled={
-                              ['medicine', 'alcohol'].includes(c.id) ||
-                              c.parentId === 'medicine'
-                            }
-                            value={c.id}
-                            key={c.id}
-                          >
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Dropdown label="Category" name="categoryId" required
+                        options={[
+                          {value: '', label: 'Choose a category'},
+                          ...categoryOptions(items(data)).map(option => ({
+                            ...option,
+                            disabled: ['medicine', 'alcohol'].includes(option.value) ||
+                              items(data).some(c => c.id === option.value && c.parentId === 'medicine'),
+                          })),
+                        ]} />
                     </label>
                   ) : (
                     <label>
                       Parent category
-                      <select name="parentId">
-                        <option value="">Top-level category</option>
-                        {items(data)
-                          .filter((c) => !c.parentId)
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))}
-                      </select>
+                      <Dropdown label="Parent category" name="parentId"
+                        options={[{value: '', label: 'Top-level category'}, ...categoryOptions(items(data).filter(c => !c.parentId))]} />
                     </label>
                   )
                 }
