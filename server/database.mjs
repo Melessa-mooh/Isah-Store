@@ -44,31 +44,56 @@ export async function connect(uri, database) {
     ]) {
       await db.collection(table).createIndex({ createdAt: -1 })
     }
+    for (const table of ['sessions', 'oauthAttempts', 'files', 'imports']) {
+      await db
+        .collection(table)
+        .createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
+    }
+    await db.collection('sessions').createIndex({ accountId: 1 })
+    await db
+      .collection('movements')
+      .createIndex({ variantId: 1, createdAt: -1 })
+    await db
+      .collection('orders')
+      .createIndex({ businessDay: 1, fulfillmentStatus: 1 })
+    await db.collection('payments').createIndex({ status: 1, businessDay: 1 })
+    await db
+      .collection('products')
+      .createIndex({ active: 1, categoryId: 1, createdAt: -1 })
+    await db
+      .collection('applications')
+      .createIndex(
+        { userId: 1 },
+        { unique: true, partialFilterExpression: { open: true } },
+      )
+    await db.collection('ledger').createIndex({ orderId: 1, kind: 1 })
+    await db.collection('outbox').createIndex({ next: 1 })
     // Preserve existing grants and disabled accounts on older installations.
-    await db.collection('users').updateMany(
-      { role: { $exists: false } }, { $set: { role: 'CUSTOMER' } },
-    )
-    await db.collection('users').updateMany(
-      { status: { $exists: false } }, { $set: { status: 'ACTIVE' } },
-    )
+    await db
+      .collection('users')
+      .updateMany({ role: { $exists: false } }, { $set: { role: 'CUSTOMER' } })
+    await db
+      .collection('users')
+      .updateMany(
+        { status: { $exists: false } },
+        { $set: { status: 'ACTIVE' } },
+      )
     for (const table of ['orders', 'notifications', 'payments', 'ledger']) {
       await db.collection(table).createIndex({ userId: 1, createdAt: -1 })
     }
     await db
       .collection('quotes')
       .createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
-    await db
-      .collection('payments')
-      .createIndex(
-        { method: 1, reference: 1 },
-        {
-          unique: true,
-          partialFilterExpression: {
-            reference: { $type: 'string' },
-            status: 'VERIFIED',
-          },
+    await db.collection('payments').createIndex(
+      { method: 1, reference: 1 },
+      {
+        unique: true,
+        partialFilterExpression: {
+          reference: { $type: 'string' },
+          status: 'VERIFIED',
         },
-      )
+      },
+    )
     await db
       .collection('products')
       .createIndex({ 'variants._id': 1 }, { unique: true })

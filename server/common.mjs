@@ -37,7 +37,7 @@ export function dates(query) {
     ? { businessDay: { ...(from && { $gte: from }), ...(to && { $lte: to }) } }
     : {}
 }
-export async function page(collection, filter, query, map = publicRecord) {
+export function paging(query) {
   const index = z.coerce
     .number()
     .int()
@@ -50,8 +50,18 @@ export async function page(collection, filter, query, map = publicRecord) {
     .min(1)
     .max(100)
     .parse(query.size ?? 20)
+  return { index, size }
+}
+export async function page(
+  collection,
+  filter,
+  query,
+  map = publicRecord,
+  projection = {},
+) {
+  const { index, size } = paging(query)
   const rows = await collection
-    .find(filter)
+    .find(filter, { projection })
     .sort({ createdAt: -1, _id: 1 })
     .skip(index * size)
     .limit(size)

@@ -26,7 +26,7 @@ Isah Store is a mobile-friendly ordering and store management app for my mama sa
 | Frontend | React, TypeScript, Vite | Builds the customer storefront and owner workspace. |
 | Navigation and API data | React Router, TanStack Query | Handles page navigation, fetches records, and refreshes the interface after changes. |
 | Interface and charts | Responsive CSS, Inter, React UseAnimations, Lucide, Recharts | Provides shared layouts, accessible controls, icons, and sales charts. |
-| Authentication | Node.js middleware, Google OAuth 2.0, HTTP-only session cookies | Handles sign-in and registration in the local app. Sessions currently live in server memory. |
+| Authentication | Node.js middleware, Google OAuth 2.0, HTTP-only session cookies | Handles sign-in and registration in the local app. Sessions use MongoDB with hashed identifiers and expiry. |
 | Store API | Node.js, Express, Zod | Validates requests, checks Google sessions and enforces customer and owner roles. |
 | Storage | MongoDB replica set | Stores product variants, orders, private payment evidence, stock movements and credit ledger entries. |
 
@@ -36,7 +36,7 @@ With Node.js 22.12 or newer, run npm ci and then npm run dev. Open http://127.0.
 
 - **Temporary database** — Leave MONGODB_URI empty or run npm run dev:local. Closing the server discards the data. Use test records only.
 - **Persistent database** — Copy .env.example to .env.local on a fresh checkout. Set MONGODB_URI to your Atlas or replica set connection string and MONGODB_DB to the database name. Restart npm run dev. A failed connection returns an error so you can fix the configuration.
-- **Google access** — Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Register http://127.0.0.1:5173/api/v1/auth/google/callback with Google. Sessions expire after eight hours or a server restart.
+- **Google access** — Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Register http://127.0.0.1:5173/api/v1/auth/google/callback with Google. Sessions expire after eight hours. Production owners also need an authenticator app.
 - **Separate processes** — npm run api listens on loopback port 8080 by default. Run npm run web in a second terminal with API_PROXY_TARGET pointing to that server. Production hosting needs a same-origin proxy for /api/v1 and an SPA fallback.
 - **Checks** — npm test runs against an isolated MongoDB replica set. npm run build checks TypeScript and bundles the frontend. GET /api/v1/health checks database connectivity.
 
@@ -48,9 +48,12 @@ Owner requests require the Google owner session. For POST and PATCH requests, us
 - POST /api/v1/owner/inventory/adjustments accepts variantId, signed delta and reason.
 - POST /api/v1/owner/orders/:id/cash-payment accepts amount, evidenceFileId and note. Upload the receipt first through POST /api/v1/files with purpose PAYMENT_PROOF and a file field.
 
-## Still in development
+## Release and operations
 
-Credit onboarding, signed agreement creation, payment method setup, reversals, email delivery, gift administration, AI explanations and owner editing screens remain in progress. Credit checkout requires an active agreement and credit cycle. Online repayments require a configured payment method. Production deployment also needs persistent sessions and owner MFA.
+See [deployment and workflows](docs/OPERATIONS.md) for owner MFA enrollment, credit and pickup rules, payment instructions, Christmas gifts, PDF delivery previews, optional email and AI, and checks required before serving real customers.
+
+Run `npm run lint`, `npm test`, `npm run build` and `npm run test:browser`. The browser suite uses local Edge on Windows and Playwright Chromium elsewhere. MongoDB integration tests use disposable replicas. The first run can download a large MongoDB binary.
+
 
 ## Store owner access
 
@@ -60,4 +63,4 @@ New accounts start as customers. Sign in with Google and check the full `google:
 node --env-file=.env.local server/set-role.mjs google:SUBJECT OWNER
 ```
 
-Use CUSTOMER to revoke access. Refresh after changes. Existing grants are preserved. GOOGLE_OWNER_SUB no longer grants access. Restrict database writes to trusted administrators and the backend.
+Use CUSTOMER to revoke access. Sign in again after changes. Role changes revoke sessions. Existing grants are preserved. GOOGLE_OWNER_SUB no longer grants access. Restrict database writes to trusted administrators and the backend.

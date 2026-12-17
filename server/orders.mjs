@@ -1,3 +1,4 @@
+import { enqueue } from './mail.mjs'
 import { z } from 'zod'
 import {
   day,
@@ -36,7 +37,8 @@ function view(row) {
   }
 }
 export function usable(account) {
-  return account?.status === 'ACTIVE' &&
+  return (account?.status === 'ACTIVE' ||
+    (account?.status === 'SETTLED' && account.outstanding === 0)) &&
     account.dueDate >= day() &&
     account.cycleId &&
     account.agreementId
@@ -94,7 +96,7 @@ async function price(db, input, userId, session) {
   }
   return { items, total, mode: input.mode }
 }
-export function orders(router) {
+export function orders(router, env) {
   router.post('/orders/quote', async (req, res) => {
     const userId = req.account.id
     const data = await price(req.db, quoteInput.parse(req.body), userId)
@@ -127,17 +129,15 @@ export function orders(router) {
     const db = req.db,
       userId = req.account.id
     const result = await once(req, async (session) => {
-      const quote = await db
-        .collection('quotes')
-        .findOneAndDelete(
-          {
-            _id: quoteId,
-            userId,
-            mode: purchaseMode,
-            expires: { $gt: new Date() },
-          },
-          { session },
-        )
+      const quote = await db.collection('quotes').findOneAndDelete(
+        {
+          _id: quoteId,
+          userId,
+          mode: purchaseMode,
+          expires: { $gt: new Date() },
+        },
+        { session },
+      )
       ensure(quote, 'Quote expired or already used. Review your orders.', 409)
       const priced = await price(db, quote, userId, session)
       ensure(
@@ -161,55 +161,49 @@ export function orders(router) {
         paymentStatus: purchaseMode === 'CASH' ? 'UNPAID' : 'ON_CREDIT',
       }
       for (const item of priced.items) {
-        const update = await db
-          .collection('products')
-          .updateOne(
-            {
-              variants: {
-                $elemMatch: {
-                  _id: item.variantId,
-                  stockQty: { $gte: item.quantity },
-                },
+        const update = await db.collection('products').updateOne(
+          {
+            variants: {
+              $elemMatch: {
+                _id: item.variantId,
+                stockQty: { $gte: item.quantity },
               },
             },
-            { $inc: { 'variants.$.stockQty': -item.quantity } },
-            { session },
-          )
+          },
+          { $inc: { 'variants.$.stockQty': -item.quantity } },
+          { session },
+        )
         ensure(update.modifiedCount, 'Stock changed.', 409)
-        await db
-          .collection('movements')
-          .insertOne(
-            {
-              variantId: item.variantId,
-              delta: -item.quantity,
-              orderId,
-              createdAt,
-              reason: 'Checkout',
-            },
-            { session },
-          )
+        await db.collection('movements').insertOne(
+          {
+            variantId: item.variantId,
+            delta: -item.quantity,
+            orderId,
+            createdAt,
+            reason: 'Checkout',
+          },
+          { session },
+        )
       }
       if (purchaseMode === 'UTANG') {
         const account = await db
           .collection('credit')
           .findOneAndUpdate(
             { _id: userId },
-            { $inc: { outstanding: priced.total } },
+            { $inc: { outstanding: priced.total }, $set: { status: 'ACTIVE' } },
             { session },
           )
-        await db
-          .collection('ledger')
-          .insertOne(
-            {
-              userId,
-              cycleId: account.cycleId,
-              orderId,
-              kind: 'CHARGE',
-              amount: priced.total,
-              createdAt,
-            },
-            { session },
-          )
+        await db.collection('ledger').insertOne(
+          {
+            userId,
+            cycleId: account.cycleId,
+            orderId,
+            kind: 'CHARGE',
+            amount: priced.total,
+            createdAt,
+          },
+          { session },
+        )
       }
       await db.collection('orders').insertOne(order, { session })
       await notify(
@@ -226,6 +220,14 @@ export function orders(router) {
         'ORDER_PLACED',
         'New pickup order ' + order.reference,
       )
+      if (env.MAIL_ENABLED === 'true')
+        await enqueue(
+          db,
+          session,
+          'OWNER',
+          'New Isah Store pickup order',
+          '/owner/orders/' + orderId,
+        )
       return view(order)
     })
     res.status(201).json(result)

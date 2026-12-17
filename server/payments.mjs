@@ -9,6 +9,7 @@ import {
   id,
   notify,
   publicRecord,
+  page,
   once,
 } from './common.mjs'
 
@@ -18,14 +19,33 @@ const upload = multer({
 })
 const method = z.enum(['GCASH', 'BANK_TRANSFER'])
 function view(row) {
-  return { ...publicRecord(row), amount: row.amount / 100 }
+  const {
+    id,
+    reference,
+    amount,
+    method,
+    status,
+    purpose,
+    createdAt,
+    proofFileId,
+  } = publicRecord(row)
+  return {
+    id,
+    reference,
+    amount: amount / 100,
+    method,
+    status,
+    purpose,
+    createdAt,
+    proofFileId,
+  }
 }
 async function evidence(req, session, fileId, userId) {
   const record = await req.db
     .collection('files')
     .findOneAndUpdate(
       { _id: fileId, userId, used: { $ne: true } },
-      { $set: { used: true } },
+      { $set: { used: true }, $unset: { expires: 1 } },
       { session },
     )
   ensure(record, 'A new receipt image is required.', 409)
@@ -57,7 +77,13 @@ export function payments(router) {
     const _id = id()
     await req.db
       .collection('files')
-      .insertOne({ _id, userId: req.account.id, image, createdAt: new Date() })
+      .insertOne({
+        _id,
+        userId: req.account.id,
+        image,
+        createdAt: new Date(),
+        expires: new Date(Date.now() + 86400000),
+      })
     res.status(201).json({ id: _id })
   })
   router.get('/files/:id/download', async (req, res) => {
@@ -87,12 +113,9 @@ export function payments(router) {
         scope === 'owner'
           ? { status: { $ne: 'AWAITING_PROOF' } }
           : { userId: req.account.id }
-      const rows = await req.db
-        .collection('payments')
-        .find(filter)
-        .sort({ createdAt: -1 })
-        .toArray()
-      res.json(rows.map(view))
+      res.json(
+        await page(req.db.collection('payments'), filter, req.query, view),
+      )
     })
   }
   router.post('/payments', async (req, res) => {
@@ -115,16 +138,14 @@ export function payments(router) {
           409,
         )
         ensure(
-          await req.db
-            .collection('credit')
-            .findOne(
-              {
-                _id: userId,
-                cycleId: input.targetId,
-                outstanding: { $gte: input.amount },
-              },
-              { session },
-            ),
+          await req.db.collection('credit').findOne(
+            {
+              _id: userId,
+              cycleId: input.targetId,
+              outstanding: { $gte: input.amount },
+            },
+            { session },
+          ),
           'Check your balance.',
           409,
         )
@@ -148,19 +169,17 @@ export function payments(router) {
     res.json(
       await once(req, async (session) => {
         await evidence(req, session, fileId, userId)
-        const row = await req.db
-          .collection('payments')
-          .findOneAndUpdate(
-            { _id: req.params.id, userId, status: 'AWAITING_PROOF' },
-            {
-              $set: {
-                status: 'PENDING',
-                proofFileId: fileId,
-                reference: reference.toUpperCase(),
-              },
+        const row = await req.db.collection('payments').findOneAndUpdate(
+          { _id: req.params.id, userId, status: 'AWAITING_PROOF' },
+          {
+            $set: {
+              status: 'PENDING',
+              proofFileId: fileId,
+              reference: reference.toUpperCase(),
             },
-            { session, returnDocument: 'after' },
-          )
+          },
+          { session, returnDocument: 'after' },
+        )
         ensure(row, 'Payment unavailable for submission.', 409)
         await notify(
           req.db,
@@ -176,6 +195,15 @@ export function payments(router) {
   router.post('/owner/payments/:id/:decision', async (req, res) => {
     const confirm =
       z.enum(['confirm', 'reject']).parse(req.params.decision) === 'confirm'
+    const match = confirm
+      ? z
+          .object({
+            settlementReference: name,
+            receivedAmount: amount,
+            checkedStatement: z.literal(true),
+          })
+          .parse(req.body)
+      : null
     const db = req.db
     res.json(
       await once(req, async (session) => {
@@ -192,41 +220,38 @@ export function payments(router) {
           reviewedBy: req.account.id,
         }
         if (confirm) {
+          ensure(
+            match.settlementReference.toUpperCase() === row.reference &&
+              match.receivedAmount === row.amount,
+            'The receiving statement does not match this payment.',
+            409,
+          )
+          fields.reconciliation = { source: 'OWNER_STATEMENT', matched: true }
           fields.confirmedAt = new Date()
           fields.businessDay = day(fields.confirmedAt)
-          const account = await db
-            .collection('credit')
-            .findOneAndUpdate(
-              {
-                _id: row.userId,
-                cycleId: row.targetId,
-                outstanding: { $gte: row.amount },
-              },
-              { $inc: { outstanding: -row.amount } },
-              { session, returnDocument: 'after' },
-            )
+          const account = await db.collection('credit').findOneAndUpdate(
+            {
+              _id: row.userId,
+              cycleId: row.targetId,
+              outstanding: { $gte: row.amount },
+            },
+            { $inc: { outstanding: -row.amount } },
+            { session, returnDocument: 'after' },
+          )
           ensure(account, 'Balance changed. Review the payment.', 409)
-          if (!account.outstanding)
-            await db
-              .collection('credit')
-              .updateOne(
-                { _id: row.userId },
-                { $set: { status: 'SETTLED' } },
-                { session },
-              )
-          await db
-            .collection('ledger')
-            .insertOne(
-              {
-                userId: row.userId,
-                cycleId: row.targetId,
-                paymentId: row._id,
-                kind: 'REPAYMENT',
-                amount: row.amount,
-                createdAt: fields.confirmedAt,
-              },
-              { session },
-            )
+          // Paying down an active revolving line does not terminate its agreement.
+          // Inactive lines and expired due dates stay restricted by the credit policy.
+          await db.collection('ledger').insertOne(
+            {
+              userId: row.userId,
+              cycleId: row.targetId,
+              paymentId: row._id,
+              kind: 'REPAYMENT',
+              amount: row.amount,
+              createdAt: fields.confirmedAt,
+            },
+            { session },
+          )
         }
         await db
           .collection('payments')
@@ -248,19 +273,17 @@ export function payments(router) {
       .parse(req.body)
     res.json(
       await once(req, async (session) => {
-        const order = await req.db
-          .collection('orders')
-          .findOneAndUpdate(
-            {
-              _id: req.params.id,
-              mode: 'CASH',
-              paymentStatus: 'UNPAID',
-              total: input.amount,
-              fulfillmentStatus: { $ne: 'CANCELLED' },
-            },
-            { $set: { paymentStatus: 'PAID' } },
-            { session },
-          )
+        const order = await req.db.collection('orders').findOneAndUpdate(
+          {
+            _id: req.params.id,
+            mode: 'CASH',
+            paymentStatus: 'UNPAID',
+            total: input.amount,
+            fulfillmentStatus: { $ne: 'CANCELLED' },
+          },
+          { $set: { paymentStatus: 'PAID' } },
+          { session },
+        )
         ensure(order, 'Check order amount and payment status.', 409)
         await evidence(req, session, input.evidenceFileId, req.account.id)
         const now = new Date()

@@ -1,3 +1,4 @@
+import { explain } from './restock.mjs'
 import { startSession } from './google-auth.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,6 +7,8 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core'
 import { MongoClient } from 'mongodb'
 import { createStore, registerAccount } from './store.mjs'
 import sharp from 'sharp'
+import { generateSecret, generate } from 'otplib'
+import { PDFDocument } from 'pdf-lib'
 
 test('Store API against isolated MongoDB', async (t) => {
   const rs = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
@@ -15,8 +18,11 @@ test('Store API against isolated MongoDB', async (t) => {
     { _id: 'owner', legalName: 'owner', role: 'OWNER' },
     { _id: 'bob', legalName: 'bob' },
   ])
-  const cookies = new Map(['owner', 'alice', 'bob'].map(id => [id, 'isah_session=' + startSession(id)]))
-  const app = createStore({ MONGODB_URI: rs.getUri() })
+  const cookies = new Map()
+  for (const id of ['owner', 'alice', 'bob'])
+    cookies.set(id, 'isah_session=' + (await startSession(db, id)))
+  const env = { MONGODB_URI: rs.getUri() }
+  const app = createStore(env)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {
@@ -44,26 +50,58 @@ test('Store API against isolated MongoDB', async (t) => {
         : null,
     }
   }
-  assert.equal(await registerAccount(db, { id: 'alice', legalName: 'alice', role: 'OWNER' }), 'CUSTOMER')
+  assert.equal(
+    await registerAccount(db, {
+      id: 'alice',
+      legalName: 'alice',
+      role: 'OWNER',
+    }),
+    'CUSTOMER',
+  )
   assert.equal((await call('/me', 'bob')).data.role, 'CUSTOMER')
-  assert.equal(await registerAccount(db, { id: 'owner', legalName: 'owner' }), 'OWNER')
-  cookies.set('logout', 'isah_session=' + startSession('alice'))
+  assert.equal(
+    await registerAccount(db, { id: 'owner', legalName: 'owner' }),
+    'OWNER',
+  )
+  cookies.set('logout', 'isah_session=' + (await startSession(db, 'alice')))
   assert.equal((await call('/me', 'logout')).status, 200)
   assert.equal((await call('/auth/logout', 'logout', {})).status, 204)
   assert.equal((await call('/me', 'logout')).status, 401)
   assert.equal((await call('/owner/dashboard')).status, 401)
   assert.equal((await call('/owner/dashboard', 'alice')).status, 403)
   assert.equal((await call('/products')).data.content.length, 0)
-  for (const path of ['inventory', 'customers', 'orders', 'payments', 'notifications', 'credit/applications'])
+  for (const path of [
+    'inventory',
+    'customers',
+    'orders',
+    'payments',
+    'notifications',
+    'credit/applications',
+  ])
     assert.equal((await call('/owner/' + path, 'alice')).status, 403)
-  for (const path of ['products', 'categories', 'inventory/adjustments', 'inventory/restock-plan'])
-    assert.equal((await call('/owner/' + path, 'alice', { role: 'OWNER' })).status, 403)
-  assert.equal((await call('/me', 'alice', { role: 'OWNER' }, null, 'PATCH')).status, 404)
+  for (const path of [
+    'products',
+    'categories',
+    'inventory/adjustments',
+    'inventory/restock-plan',
+  ])
+    assert.equal(
+      (await call('/owner/' + path, 'alice', { role: 'OWNER' })).status,
+      403,
+    )
+  assert.equal(
+    (await call('/me', 'alice', { role: 'OWNER' }, null, 'PATCH')).status,
+    404,
+  )
   assert.equal((await call('/me', 'alice')).data.role, 'CUSTOMER')
   assert.equal((await call('/me/orders', 'owner')).status, 200)
-  await db.collection('users').updateOne({ _id: 'owner' }, { $set: { role: 'CUSTOMER' } })
+  await db
+    .collection('users')
+    .updateOne({ _id: 'owner' }, { $set: { role: 'CUSTOMER' } })
   assert.equal((await call('/owner/dashboard', 'owner')).status, 403)
-  await db.collection('users').updateOne({ _id: 'owner' }, { $set: { role: 'OWNER' } })
+  await db
+    .collection('users')
+    .updateOne({ _id: 'owner' }, { $set: { role: 'OWNER' } })
   const created = await call('/owner/products', 'owner', {
     categoryId: 'rice',
     name: 'Test rice',
@@ -109,7 +147,10 @@ test('Store API against isolated MongoDB', async (t) => {
     404,
   )
   assert.equal(await db.collection('orders').countDocuments(), 1)
-  assert.equal((await call('/owner/inventory', 'owner')).data[0].quantity, 0)
+  assert.equal(
+    (await call('/owner/inventory', 'owner')).data.content[0].quantity,
+    0,
+  )
   await call('/owner/inventory/adjustments', 'owner', {
     variantId,
     delta: 2,
@@ -170,11 +211,33 @@ test('Store API against isolated MongoDB', async (t) => {
   )
   assert.equal(proof.data.status, 'PENDING')
   assert.equal((await call('/me/credit', 'alice')).data.outstanding, 12.35)
+  const reviewPath = '/owner/payments/' + payment.data.id + '/confirm'
+  assert.equal((await call(reviewPath, 'owner', {}, 'empty-match')).status, 400)
+  assert.equal(
+    (
+      await call(
+        reviewPath,
+        'owner',
+        {
+          settlementReference: 'OTHER',
+          receivedAmount: '5.25',
+          checkedStatement: true,
+        },
+        'mismatch',
+      )
+    ).status,
+    409,
+  )
+  assert.equal((await call(reviewPath, 'alice', {}, 'self')).status, 403)
   const confirm = () =>
     call(
       '/owner/payments/' + payment.data.id + '/confirm',
       'owner',
-      {},
+      {
+        settlementReference: 'TEST',
+        receivedAmount: '5.25',
+        checkedStatement: true,
+      },
       'confirm',
     )
   const confirmations = await Promise.all([confirm(), confirm()])
@@ -190,6 +253,266 @@ test('Store API against isolated MongoDB', async (t) => {
   const report = (await call('/owner/dashboard', 'owner')).data
   assert.equal(report.netSales, 24.7)
   assert.equal(report.verifiedCollections, 5.25)
+
+  await t.test(
+    'full repayment restores the eligible limit and preserves restrictions',
+    async () => {
+      const credit = async () => (await call('/me/credit', 'alice')).data
+      assert.equal((await credit()).usableCredit, 12.9)
+      const accounts = db.collection('credit')
+      await accounts.updateOne(
+        { _id: 'alice' },
+        { $set: { dueDate: '2001-01-01' } },
+      )
+      assert.equal((await credit()).usableCredit, 0)
+      await accounts.updateOne(
+        { _id: 'alice' },
+        { $set: { dueDate: '2099-12-31' } },
+      )
+      await db
+        .collection('methods')
+        .insertOne({ type: 'BANK_TRANSFER', active: true })
+      const pay = (amount) =>
+        call(
+          '/payments',
+          'alice',
+          {
+            purpose: 'DEBT_REPAYMENT',
+            targetId: 'cycle',
+            method: 'BANK_TRANSFER',
+            amount,
+          },
+          'bank-' + amount,
+        )
+      assert.equal((await pay('-1')).status, 400)
+      assert.equal((await pay('7.11')).status, 409)
+      const bank = (await pay('7.10')).data
+      const receipt = (await call('/files', 'alice', form)).data
+      const path = '/payments/' + bank.id
+      assert.equal(
+        (
+          await call(
+            path + '/proof',
+            'alice',
+            {
+              fileId: receipt.id,
+              reference: 'BANKTEST',
+            },
+            'bank-proof',
+          )
+        ).data.status,
+        'PENDING',
+      )
+      assert.equal(
+        (
+          await call(
+            '/owner' + path + '/confirm',
+            'owner',
+            {
+              settlementReference: 'banktest',
+              receivedAmount: '7.10',
+              checkedStatement: true,
+            },
+            'bank-confirm',
+          )
+        ).data.status,
+        'VERIFIED',
+      )
+      assert.equal((await credit()).outstanding, 0)
+      assert.equal((await credit()).usableCredit, 20)
+      assert.ok(await quote('alice', 'UTANG'))
+      assert.equal(
+        (await db.collection('files').findOne({ _id: receipt.id })).expires,
+        undefined,
+      )
+      await db
+        .collection('agreements')
+        .updateOne({ _id: 'agreement' }, { $set: { status: 'EXPIRED' } })
+      assert.equal((await credit()).usableCredit, 0)
+      assert.equal(await quote('alice', 'UTANG'), undefined)
+    },
+  )
+
+  await t.test(
+    'cash pickup needs one owner receipt and full payment',
+    async () => {
+      const path = '/owner/orders/' + order.id
+      const change = (status) =>
+        call(path + '/status', 'owner', { status }, null, 'PATCH')
+      for (const step of ['PREPARING', 'READY'])
+        assert.equal((await change(step)).status, 204)
+      assert.equal((await change('COMPLETED')).status, 409)
+      const body = { amount: '12.35', note: 'Synthetic pickup' }
+      const collect = (key) => call(path + '/cash-payment', 'owner', body, key)
+      assert.equal((await collect('missing')).status, 400)
+      body.evidenceFileId = (await call('/files', 'owner', form)).data.id
+      assert.equal((await collect('walkin')).status, 200)
+      assert.equal((await collect('walkin')).status, 200)
+      assert.equal((await collect('repeat')).status, 409)
+      assert.equal((await change('COMPLETED')).status, 204)
+    },
+  )
+
+  await t.test('session expiry is enforced before TTL cleanup', async () => {
+    const token = await startSession(db, 'expired')
+    cookies.set('expired', 'isah_session=' + token)
+    await db
+      .collection('sessions')
+      .updateOne(
+        { accountId: 'expired' },
+        { $set: { accountId: 'alice', expires: new Date(0) } },
+      )
+    assert.equal((await call('/me', 'expired')).status, 401)
+    const response = await fetch(base + '/health')
+    assert.ok(response.headers.has('content-security-policy'))
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    assert.ok(response.headers.has('ratelimit'))
+  })
+
+  await t.test(
+    'identity review, private agreement and approved cancellation cases',
+    async () => {
+      await db
+        .collection('users')
+        .updateOne(
+          { _id: 'bob' },
+          { $set: { email: 'fixture@example.invalid' } },
+        )
+      const application = new FormData()
+      application.set('photo', new Blob([image]), 'photo.png')
+      application.set('consent', 'yes')
+      application.set('requestedLimit', '100')
+      application.set('requestedDueDate', '2099-12-31')
+      assert.equal(
+        (await call('/me/credit/apply', 'bob', application)).status,
+        204,
+      )
+      assert.equal(
+        (await call('/me/credit/apply', 'bob', application)).status,
+        409,
+      )
+      const row = (await call('/me/credit/application', 'bob')).data
+      const review = '/owner/credit/applications/' + row.id
+      assert.equal((await call(review + '/photo', 'alice')).status, 403)
+      assert.equal((await call(review + '/photo', 'owner')).status, 200)
+      assert.equal(
+        (
+          await call(review + '/review', 'owner', {
+            decision: 'OFFER',
+            approvedLimit: '50',
+            dueDate: '2099-12-31',
+            identityVerified: true,
+          })
+        ).status,
+        204,
+      )
+      assert.equal((await call(review + '/photo', 'owner')).status, 404)
+      const signature = new FormData()
+      signature.set('signature', new Blob([image]), 'signature.png')
+      signature.set('accept', 'yes')
+      assert.equal(
+        (
+          await call(
+            '/me/credit/applications/' + row.id + '/sign',
+            'bob',
+            signature,
+          )
+        ).status,
+        204,
+      )
+      assert.equal(
+        (await call('/me/agreements/' + row.id + '/download', 'alice')).status,
+        404,
+      )
+      assert.equal(
+        (await call('/me/agreements/' + row.id + '/download', 'bob')).status,
+        200,
+      )
+      assert.equal(
+        (await call('/owner/agreements/' + row.id + '/download', 'owner'))
+          .status,
+        200,
+      )
+      const file = await db.collection('agreements').findOne({ _id: row.id })
+      assert.equal((await PDFDocument.load(file.pdf.buffer)).getPageCount(), 1)
+      const cancel = (id, key) =>
+        call(
+          '/owner/orders/' + id + '/cancel',
+          'owner',
+          { reason: 'Duplicate pickup' },
+          key,
+        )
+      assert.equal((await cancel(order.id, 'completed')).status, 409)
+      assert.equal((await cancel(purchase.data.id, 'repaid')).status, 409)
+      for (const mode of ['CASH', 'UTANG']) {
+        const quoted = await quote('bob', mode)
+        const placed = await call(
+          '/orders',
+          'bob',
+          {
+            mode,
+            quoteId: quoted,
+            ...(mode === 'CASH' ? { paymentMethod: 'CASH' } : {}),
+          },
+          'new' + mode,
+        )
+        assert.equal(placed.status, 201)
+        const target = placed.data.id
+        assert.equal((await cancel(target, 'cancel')).status, 200)
+        assert.equal((await cancel(target, 'cancel')).status, 200)
+        assert.equal((await cancel(target, 'again')).status, 409)
+        assert.equal((await call('/me/credit', 'bob')).data.outstanding, 0)
+        assert.equal(
+          (await call('/owner/inventory', 'owner')).data.content[0].quantity,
+          1,
+        )
+      }
+      assert.equal(
+        await db.collection('ledger').countDocuments({ kind: 'REVERSAL' }),
+        1,
+      )
+    },
+  )
+
+  await t.test(
+    'customer gift threshold, single claim and receiving settings',
+    async () => {
+      const result = await call(
+        '/owner/campaigns',
+        'owner',
+        { campaignName: 'Christmas', minimumStars: 3, endDate: '2099-12-31' },
+        'gift',
+      )
+      const target = '/owner/campaigns/' + result.data.id
+      const award = () =>
+        call(target + '/stars', 'owner', { userId: 'bob', stars: 3 }, 'award')
+      const claim = () => call(target + '/claim', 'owner', { userId: 'bob' })
+      assert.equal((await claim()).status, 409)
+      assert.equal((await award()).data.status, 'ELIGIBLE')
+      assert.equal((await award()).data.stars, 3)
+      assert.equal((await claim()).status, 204)
+      assert.equal((await claim()).status, 409)
+      assert.equal(
+        (await call('/me/gifts', 'bob')).data.content[0].status,
+        'CLAIMED',
+      )
+      assert.equal(
+        (
+          await call('/owner/payment-methods', 'owner', {
+            type: 'GCASH',
+            recipientDisplay: 'Test account',
+            active: true,
+          })
+        ).status,
+        204,
+      )
+      assert.ok(
+        (await call('/payment-methods', 'bob')).data.some(
+          (method) => method.recipientDisplay === 'Test account',
+        ),
+      )
+    },
+  )
 
   const path = '/owner/variants/' + variantId
   const edit = {
@@ -244,4 +567,94 @@ test('Store API against isolated MongoDB', async (t) => {
       .unitPrice,
     12.35,
   )
+
+  await t.test(
+    'owner factor rotates a limited session and prevents replay',
+    async () => {
+      env.OWNER_TOTP_owner = generateSecret()
+      try {
+        const pending = async () =>
+          cookies.set(
+            'challenge',
+            'isah_session=' +
+              (await startSession(db, 'owner', { pending: true })),
+          )
+        await pending()
+        assert.equal((await call('/owner/dashboard', 'challenge')).status, 401)
+        assert.equal((await call('/owner/dashboard', 'owner')).status, 401)
+        const token = await generate({ secret: env.OWNER_TOTP_owner })
+        const verify = () => call('/auth/owner-factor', 'challenge', { token })
+        assert.equal((await verify()).status, 204)
+        assert.equal((await verify()).status, 401)
+        await pending()
+        assert.equal((await verify()).status, 403)
+      } finally {
+        delete env.OWNER_TOTP_owner
+      }
+    },
+  )
+
+  await t.test(
+    'PDF delivery requires owner review and is applied once',
+    async () => {
+      const pdf = await PDFDocument.create()
+      const sheet = pdf.addPage()
+      sheet.drawText('Variant ID | Quantity received', {
+        x: 30,
+        y: 660,
+        size: 11,
+      })
+      sheet.drawText(variantId + ' | 2', { x: 30, y: 640, size: 11 })
+      const body = new FormData()
+      body.set('file', new Blob([await pdf.save()]), 'delivery.pdf')
+      const path = '/owner/inventory/import'
+      assert.equal((await call(path, 'alice', body)).status, 403)
+      const preview = await call(path, 'owner', body)
+      assert.equal(preview.status, 200)
+      assert.equal(preview.data.rows[0].quantity, 2)
+      const stock = async () =>
+        (await call('/owner/inventory', 'owner')).data.content[0].quantity
+      assert.equal(await stock(), 6)
+      const receive = (key) =>
+        call(path + '/confirm', 'owner', { token: preview.data.token }, key)
+      assert.equal((await receive('delivery')).status, 200)
+      assert.equal((await receive('delivery')).status, 200)
+      assert.equal((await receive('again')).status, 409)
+      assert.equal(await stock(), 8)
+    },
+  )
+})
+
+test('AI classifications exclude free text and never change quantities', async () => {
+  const env = { OPENAI_API_KEY: 'test-only', OPENAI_MODEL: 'test-only' }
+  const rows = [
+    {
+      quantity: 0,
+      targetStock: 8,
+      lowThreshold: 3,
+      criticalThreshold: 1,
+      reason: 'Zero.',
+      productName: 'PRIVATE',
+      suggestedQuantity: 8,
+    },
+  ]
+  let sent
+  const service = (code) => async (url, opts) => {
+    sent = opts.body
+    return Response.json({
+      output: [
+        { content: [{ type: 'output_text', text: JSON.stringify([code]) }] },
+      ],
+    })
+  }
+  assert.equal(await explain(rows, env, service('LOW')), false)
+  assert.equal(await explain(rows, env, service('EMPTY')), true)
+  assert.equal(sent.includes('PRIVATE'), false)
+  assert.equal(
+    await explain(rows, env, async () => {
+      throw Error('Offline')
+    }),
+    false,
+  )
+  assert.equal(rows[0].suggestedQuantity, 8)
 })

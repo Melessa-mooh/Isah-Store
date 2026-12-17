@@ -23,14 +23,37 @@ async function dashboard(db, query) {
       totals(db, 'payments', { ...period, status: 'VERIFIED' }, 'amount'),
       db
         .collection('credit')
-        .find({ outstanding: { $gt: 0 } })
-        .toArray(),
-      inventory(db),
+        .aggregate([
+          { $match: { outstanding: { $gt: 0 } } },
+          {
+            $group: {
+              _id: null,
+              total: { $sum: '$outstanding' },
+              overdue: {
+                $sum: {
+                  $cond: [{ $lt: ['$dueDate', day()] }, '$outstanding', 0],
+                },
+              },
+            },
+          },
+        ])
+        .next(),
       db
-        .collection('orders')
-        .countDocuments({
-          fulfillmentStatus: { $in: ['PLACED', 'PREPARING', 'READY'] },
-        }),
+        .collection('products')
+        .aggregate([
+          { $match: { active: true } },
+          { $unwind: '$variants' },
+          {
+            $match: {
+              $expr: { $lte: ['$variants.stockQty', '$variants.lowThreshold'] },
+            },
+          },
+          { $count: 'count' },
+        ])
+        .next(),
+      db.collection('orders').countDocuments({
+        fulfillmentStatus: { $in: ['PLACED', 'PREPARING', 'READY'] },
+      }),
       db.collection('payments').countDocuments({ status: 'PENDING' }),
     ])
   const trend = new Map()
@@ -49,16 +72,14 @@ async function dashboard(db, query) {
     }
   }
   const sum = (rows) => rows.reduce((total, row) => total + row.amount, 0) / 100
-  const debt = (rows) =>
-    rows.reduce((total, row) => total + row.outstanding, 0) / 100
   return {
     netSales: sum(sales),
     verifiedCollections: sum(collections),
-    outstandingCredit: debt(accounts),
-    overdueBalance: debt(accounts.filter((row) => row.dueDate < day())),
+    outstandingCredit: (accounts?.total ?? 0) / 100,
+    overdueBalance: (accounts?.overdue ?? 0) / 100,
     pendingOrders,
     pendingPayments,
-    lowStockCount: stock.filter((v) => v.status !== 'HEALTHY').length,
+    lowStockCount: stock?.count ?? 0,
     trend: [...trend.values()].sort((a, b) => a.date.localeCompare(b.date)),
   }
 }
@@ -84,6 +105,7 @@ export function reports(router) {
       if (req.query.format !== 'csv') return res.json(rows)
       const headers = stock
         ? [
+            'variantId',
             'productName',
             'variantLabel',
             'categoryName',

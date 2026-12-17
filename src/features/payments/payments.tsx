@@ -1,6 +1,6 @@
 import { Dropdown } from '../../shared/dropdown'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, dateLabel, items, label, money, post, useApi, type Collection } from '../../shared/api'
+import { api, dateLabel, items, label, money, post, useApi, usePaged, type Collection } from '../../shared/api'
 import { Empty, Failure, PageTitle, QueryView } from '../../shared/ui'
 
 type Payment = { id: string; reference?: string; amount: number; method: string; status: string; purpose: string; createdAt: string; proofFileId?: string }
@@ -9,7 +9,7 @@ type Credit = { cycleId?: string; outstanding: number }
 type Submission = { fingerprint: string; key: string; paymentId?: string; fileId?: string; proofKey: string }
 
 export function Payments({ history = false }: { history?: boolean }) {
-  const payments = useApi<Collection<Payment>>('/me/payments')
+  const payments = usePaged<Payment>('/me/payments')
   const methods = useApi<Collection<Method>>('/payment-methods', !history)
   const credit = useApi<Credit | null>('/me/credit', !history)
   const [selected, setSelected] = useState('')
@@ -56,7 +56,7 @@ function PaymentTable({ rows, action }: { rows: Payment[]; action?: (entry: Paym
   return rows.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Method</th><th>Purpose</th><th>Amount</th><th>Status</th>{action && <th>Review</th>}</tr></thead><tbody>{rows.map((entry) => <tr key={entry.id}><td>{dateLabel(entry.createdAt)}{entry.reference && <small>{entry.reference}</small>}</td><td>{label(entry.method)}</td><td>{label(entry.purpose)}</td><td>{money.format(entry.amount)}</td><td><span className="pill">{label(entry.status)}</span></td>{action && <td>{action(entry)}</td>}</tr>)}</tbody></table></div> : <Empty title="No payment records" />
 }
 export function OwnerPayments() {
-  const records = useApi<Collection<Payment>>('/owner/payments')
+  const records = usePaged<Payment>('/owner/payments')
   const [review, setReview] = useState<Payment>()
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
@@ -65,17 +65,30 @@ export function OwnerPayments() {
     if (review && dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [review])
   const requestKeys = useRef(new Map<string, string>())
-  async function decide(approved: boolean) {
+  async function decide(approved: boolean, statement?: FormData) {
     if (!review) return
     const path = '/owner/payments/' + encodeURIComponent(review.id) + (approved ? '/confirm' : '/reject')
     const key = requestKeys.current.get(path) || crypto.randomUUID()
     requestKeys.current.set(path, key)
     setError(undefined); setBusy(true)
-    try { await api(path, post({}, key)); setReview(undefined); await records.refetch() }
+    try { await api(path, post(approved ? {
+      settlementReference: statement?.get('reference'),
+      receivedAmount: statement?.get('receivedAmount'),
+      checkedStatement: statement?.has('checked'),
+    } : {}, key)); setReview(undefined); await records.refetch() }
     catch (problem) { setError(problem) } finally { setBusy(false) }
   }
   return <><PageTitle title="Payment verification" description="Match submitted receipts against funds received before confirming." />
-    {review && <dialog className="panel review-dialog" ref={dialog} aria-labelledby="review-title" onCancel={(event) => { event.preventDefault(); if (!busy) setReview(undefined) }}><h2 id="review-title">Review {money.format(review.amount)}</h2><p>Reference {review.reference || 'unavailable'}</p>{review.proofFileId && <p><a href={'/api/v1/files/' + encodeURIComponent(review.proofFileId) + '/download'}>Open payment evidence</a></p>}{Boolean(error) && <Failure error={error} />}<div className="actions"><button className="button primary" disabled={busy} onClick={() => void decide(true)}>Confirm funds received</button><button className="button secondary" disabled={busy} onClick={() => void decide(false)}>Reject receipt</button><button className="button secondary" disabled={busy} onClick={() => setReview(undefined)}>Close review</button></div></dialog>}
+    {review && <dialog className="panel review-dialog" ref={dialog} aria-labelledby="review-title" onCancel={(event) => { event.preventDefault(); if (!busy) setReview(undefined) }}><h2 id="review-title">Review {money.format(review.amount)}</h2><p>Reference {review.reference || 'unavailable'}</p>{review.proofFileId && <p><a href={'/api/v1/files/' + encodeURIComponent(review.proofFileId) + '/download'}>Open payment evidence</a></p>}{Boolean(error) && <Failure error={error} />}<form className="form-stack" onSubmit={event => {
+        event.preventDefault()
+        void decide(true, new FormData(event.currentTarget))
+      }}>
+        <p>Check your receiving {label(review.method)} account independently. A screenshot alone cannot confirm payment.</p>
+        <label>Statement reference<input name="reference" required maxLength={160} autoComplete="off" /></label>
+        <label>Amount received<input name="receivedAmount" required type="number" step="0.01" min="0.01" /></label>
+        <label className="check"><input type="checkbox" name="checked" required />I matched the incoming transfer on my statement.</label>
+        <button className="button primary" disabled={busy}>Confirm funds received</button>
+      </form><div className="actions"><button className="button secondary" disabled={busy} onClick={() => void decide(false)}>Reject receipt</button><button className="button secondary" disabled={busy} onClick={() => setReview(undefined)}>Close review</button></div></dialog>}
     <QueryView result={records}>{(data) => <PaymentTable rows={items(data)} action={(entry) => entry.status === 'PENDING' ? <button className="button secondary compact" disabled={busy} onClick={() => {setReview(entry); setError(undefined)}}>Review</button> : <span>Reviewed</span>} />}</QueryView>
   </>
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 export class ApiError extends Error {
@@ -35,6 +36,15 @@ export function useApi<T>(path: string, enabled = true) {
 export type Collection<T> = T[] | { content: T[]; totalPages?: number }
 export function items<T>(value?: Collection<T>) {
   return Array.isArray(value) ? value : value?.content ?? []
+}
+
+export function usePaged<T>(path: string,enabled=true) {
+  const [location,setLocation]=useState({path,index:0})
+  const index=location.path===path?location.index:0
+  const url=index?path+(path.includes('?')?'&':'?')+'page='+index:path
+  const result=useApi<Collection<T>>(url,enabled)
+  const total=Array.isArray(result.data)?1:result.data?.totalPages??0
+  return {...result,paging:{index,total,go:(index:number)=>setLocation({path,index})}}
 }
 
 export const post = (body: object, key?: string): RequestInit => ({

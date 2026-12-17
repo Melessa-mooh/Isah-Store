@@ -2,7 +2,7 @@ import { useAccount, signedOut } from '../features/account/session'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Gift, Lightbulb, PanelLeft, ShieldCheck, Store, UserRound, Wallet } from 'lucide-react'
-import { api, items, post, useApi, type Collection } from '../shared/api'
+import { api, post, useApi } from '../shared/api'
 import { AnimatedIcon, Failure, type IconName } from '../shared/ui'
 import { useCart } from '../features/cart/state'
 
@@ -18,7 +18,7 @@ const owner: Nav[] = [
   {path: '/owner/customers', title: 'Customers', icon: 'more'}, {path: '/owner/credit', title: 'Credit', icon: 'payment'},
   {path: '/owner/notifications', title: 'Notifications', icon: 'bell'},
 ]
-type NotificationSummary = { readAt?: string | null }
+type NotificationSummary = { unread:number;unreadOrders:number }
 
 function Navigation({ links, className, ordersCount }: { links: Nav[]; className: string; ordersCount: number }) {
   return <nav className={className} aria-label={className === 'mobile-tabs' ? 'Mobile navigation' : 'Main navigation'}>
@@ -37,9 +37,9 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
   const [logoutError, setLogoutError] = useState<unknown>()
   const account = useAccount()
   const authorized = Boolean(account)
-  const notifications = useApi<Collection<NotificationSummary & { type?: string }>>(isOwner ? '/owner/notifications' : '/me/notifications', authorized)
-  const unread = items(notifications.data).filter((notice) => !notice.readAt)
-  const unreadOrders = unread.filter((notice) => notice.type?.startsWith('ORDER')).length
+  const notifications = useApi<NotificationSummary>(isOwner ? '/owner/notifications' : '/me/notifications', authorized)
+  const unread = notifications.data?.unread??0
+  const unreadOrders = notifications.data?.unreadOrders??0
   const links = isOwner ? owner : customer
   const cart = useCart()
   const location = useLocation()
@@ -77,7 +77,7 @@ export function Layout({ isOwner = false }: { isOwner?: boolean }) {
         <div className="topbar-title"><span className="desktop-context">{isOwner ? 'Owner workspace' : 'Customer store'}</span><span className="desktop-context separator">/</span><strong className="desktop-context">{current || 'Isah Store'}</strong><span className="mobile-brand"><Brand to={isOwner ? '/owner' : '/'} /></span></div>
         <div className="header-actions">
           {isOwner && <button className="icon-button owner-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Store management menu" aria-expanded={showOwnerNav}><PanelLeft size={19} /></button>}
-          <Link className="icon-button" to={isOwner ? '/owner/notifications' : '/notifications'} aria-label={'Notifications' + (unread.length ? ', ' + unread.length + ' unread' : '')}><AnimatedIcon name="bell" />{unread.length > 0 && <b className="count">{unread.length}</b>}</Link>
+          <Link className="icon-button" to={isOwner ? '/owner/notifications' : '/notifications'} aria-label={'Notifications' + (unread ? ', ' + unread + ' unread' : '')}><AnimatedIcon name="bell" />{unread > 0 && <b className="count">{unread}</b>}</Link>
           {!isOwner && <Link className="icon-button cart-link" to="/cart" aria-label={'Cart, ' + total + ' items'}><AnimatedIcon name="cart" />{total > 0 && <b className="count">{total}</b>}</Link>}
           {account ? <button type="button" className="button secondary sign-in" onClick={() => void logout()}><UserRound size={17} />Sign out</button> : <Link className="button secondary sign-in" to={isOwner ? '/signin?role=owner' : '/signin'}><UserRound size={17} />Sign in</Link>}
         </div>

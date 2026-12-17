@@ -1,13 +1,29 @@
+import { CreditApplication } from './credit-application'
 import { useAccount } from './session'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { Bell, FileText, Gift, History, Lightbulb, UserRound } from 'lucide-react'
-import { api, dateLabel, items, label, money, patch, post, useApi, type Account, type Collection } from '../../shared/api'
+import { api, dateLabel, items, label, money, patch, post, useApi, type Account, usePaged } from '../../shared/api'
 import { Empty, Failure, PageTitle, QueryView } from '../../shared/ui'
 
 export function Auth({ register = false }: { register?: boolean }) {
   const [params] = useSearchParams()
+  const [problem,setProblem]=useState<unknown>()
+  if(params.get('factor')==='owner')return <section className="form-page">
+    <PageTitle title="Verify owner sign-in"/>
+    <form className="panel form-stack" onSubmit={async event=>{
+      event.preventDefault()
+      try {
+        await api('/auth/owner-factor',post({token:new FormData(event.currentTarget).get('token')}))
+        window.location.replace('/owner')
+      } catch(error){setProblem(error)}
+    }}>
+      <label>Authenticator code<input name="token" autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{6}"/></label>
+      {Boolean(problem)&&<Failure error={problem}/>}
+      <button className="button primary">Verify</button><Link to="/signin">Restart sign-in</Link>
+    </form>
+  </section>
   const errors: Record<string, string> = {
     configuration: 'Google sign-in needs to be configured by the store owner.',
     expired: 'Your sign-in request expired. Please try again.',
@@ -42,18 +58,18 @@ type Credit = { approvedLimit: number; outstanding: number; availableCredit: num
 type Agreement = { id: string; status: string; termsVersion: string }
 export function CreditPage() {
   const account = useApi<Credit | null>('/me/credit')
-  const agreements = useApi<Collection<Agreement>>('/me/agreements')
+  const agreements = usePaged<Agreement>('/me/agreements')
   return <><PageTitle title="Credit & agreements" />
     <QueryView result={account}>{(data) => data ? <section className="panel"><div className="section-heading"><h2>Credit utilization</h2><span className="pill">{label(data.status)}</span></div><progress aria-label="Credit utilization" value={Math.min(data.outstanding, data.approvedLimit)} max={data.approvedLimit || 1} />
       <dl className="details"><div><dt>Approved limit</dt><dd>{money.format(data.approvedLimit)}</dd></div><div><dt>Outstanding</dt><dd>{money.format(data.outstanding)}</dd></div><div><dt>Available credit</dt><dd>{money.format(data.availableCredit)}</dd></div><div><dt>Usable credit</dt><dd>{money.format(data.usableCredit)}</dd></div>{data.dueDate && <div><dt>Due date</dt><dd>{dateLabel(data.dueDate)}</dd></div>}</dl>
-    </section> : <Empty title="No active credit account" />}</QueryView>
+    </section> : <CreditApplication />}</QueryView>
     <section className="section"><h2>Agreements</h2><QueryView result={agreements}>{(data) => items(data).length ? <ul className="records">{items(data).map((entry) => <li key={entry.id}><span>Terms {entry.termsVersion} · {label(entry.status)}</span><a className="button secondary" href={'/api/v1/me/agreements/' + encodeURIComponent(entry.id) + '/download'}>Download</a></li>)}</ul> : <Empty title="No agreements" />}</QueryView></section>
   </>
 }
 type Notice = { id: string; title?: string; message?: string; type: string; readAt?: string; createdAt: string }
 export function Notifications({ owner = false }: { owner?: boolean }) {
   const path = owner ? '/owner/notifications' : '/me/notifications'
-  const notices = useApi<Collection<Notice>>(path)
+  const notices = usePaged<Notice>(path)
   const [error, setError] = useState<unknown>()
   const [pending, setPending] = useState<string>()
   async function mark(id: string) {
@@ -65,7 +81,7 @@ export function Notifications({ owner = false }: { owner?: boolean }) {
 }
 type Suggestion = {id: string; productName: string; status: string}
 export function Recommendations() {
-  const records = useApi<Collection<Suggestion>>('/me/recommendations')
+  const records = usePaged<Suggestion>('/me/recommendations')
   const [error, setError] = useState<unknown>()
   const [pending, setPending] = useState(false)
   async function send(event: FormEvent<HTMLFormElement>) {
@@ -77,9 +93,9 @@ export function Recommendations() {
   }
   return <><PageTitle title="Suggest a product" /><form className="panel form-stack form-page" onSubmit={send}><label>Product name<input name="productName" required /></label><label>Variant<input name="variant" /></label><label>Reason<textarea name="reason" rows={3} /></label>{Boolean(error) && <Failure error={error} />}<button className="button primary" disabled={pending}>Send suggestion</button></form><section className="section"><h2>Your suggestions</h2><QueryView result={records}>{(data) => items(data).length ? <ul className="records">{items(data).map((entry) => <li key={entry.id}>{entry.productName}<span className="pill">{label(entry.status)}</span></li>)}</ul> : <Empty title="No suggestions yet" />}</QueryView></section></>
 }
-type GiftRecord = {id: string; campaignName: string; status: string; endDate?: string}
+type GiftRecord = {stars?:number; minimumStars?:number; id: string; campaignName: string; status: string; endDate?: string}
 export function Gifts() {
-  const records = useApi<Collection<GiftRecord>>('/me/gifts')
-  return <><PageTitle title="Gifts" description="View your gift awards and collect eligible gifts in store." /><QueryView result={records}>{(data) => items(data).length ? <ul className="records">{items(data).map((entry) => <li key={entry.id}><div><strong>{entry.campaignName}</strong>{entry.endDate && <p>Ends {dateLabel(entry.endDate)}</p>}</div><span className="pill">{label(entry.status)}</span></li>)}</ul> : <Empty title="No gift awards" />}</QueryView></>
+  const records = usePaged<GiftRecord>('/me/gifts')
+  return <><PageTitle title="Gifts" description="View your gift awards and collect eligible gifts in store." /><QueryView result={records}>{(data) => items(data).length ? <ul className="records">{items(data).map((entry) => <li key={entry.id}><div><strong>{entry.campaignName}</strong>{entry.minimumStars && <p>{entry.stars} / {entry.minimumStars} stars</p>}{entry.endDate && <p>Ends {dateLabel(entry.endDate)}</p>}</div><span className="pill">{label(entry.status)}</span></li>)}</ul> : <Empty title="No gift awards" />}</QueryView></>
 }
 

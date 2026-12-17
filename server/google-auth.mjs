@@ -1,21 +1,76 @@
+import { verify } from 'otplib'
+import { ensure } from './common.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 const random = () => randomBytes(32).toString('base64url')
-const sessions = new Map()
-const attempts = new Map()
+const digest = (value) => createHash('sha256').update(value).digest('hex')
 const cookie = (req, name) =>
   (req.headers.cookie || '')
     .split('; ')
     .find((s) => s.startsWith(name + '='))
     ?.slice(name.length + 1)
-const timer = setInterval(() => {
-  for (const map of [sessions, attempts])
-    for (const [key, value] of map)
-      if (value.expires <= Date.now()) map.delete(key)
-}, 60000)
-timer.unref()
+export function needsFactor(env, accountId) {
+  return (
+    env.NODE_ENV === 'production' ||
+    Boolean(env['OWNER_TOTP_' + accountId.replace(/^google:/, '')])
+  )
+}
 
-export function googleAuth(env, register) {
+export async function verifyOwner(req, res, env, database) {
+  const origin = new URL(env.APP_ORIGIN || 'http://127.0.0.1:5173').origin
+  ensure(req.get('origin') === origin, 'Invalid request origin.', 403)
+  const sid = cookie(req, 'isah_session')
+  const db = await database()
+  const session = await currentAccount(req, database)
+  ensure(session?.pending, 'Restart Google sign-in.', 401)
+  const secret = env['OWNER_TOTP_' + session.id.replace(/^google:/, '')]
+  ensure(secret, 'Owner authenticator is not configured.', 503)
+  const token = req.body?.token
+  ensure(
+    typeof token === 'string' && /^\d{6}$/.test(token),
+    'Enter the six-digit code.',
+    400,
+  )
+  const result = await verify({ secret, token })
+  ensure(result.valid, 'Invalid or expired code.', 403)
+  const owner = await db
+    .collection('users')
+    .updateOne(
+      {
+        _id: session.id,
+        role: 'OWNER',
+        status: 'ACTIVE',
+        $or: [
+          { lastFactorStep: { $exists: false } },
+          { lastFactorStep: { $lt: result.timeStep } },
+        ],
+      },
+      { $set: { lastFactorStep: result.timeStep } },
+    )
+  ensure(owner.modifiedCount, 'Wait for a new code and try again.', 403)
+  const consumed = await db
+    .collection('sessions')
+    .deleteOne({
+      _id: digest(sid),
+      pending: true,
+      expires: { $gt: new Date() },
+    })
+  ensure(consumed.deletedCount, 'Restart Google sign-in.', 401)
+  res.cookie(
+    'isah_session',
+    await startSession(db, session.id, { verified: true }),
+    {
+      httpOnly: true,
+      secure: origin.startsWith('https:'),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 28800000,
+    },
+  )
+  res.sendStatus(204)
+}
+
+export function googleAuth(env, register, database) {
   const origin = new URL(env.APP_ORIGIN || 'http://127.0.0.1:5173').origin
   const callback = origin + '/api/v1/auth/google/callback'
   const secure = origin.startsWith('https:')
@@ -54,7 +109,12 @@ export function googleAuth(env, register) {
     if (path.endsWith('/logout')) {
       if (req.headers.origin !== origin)
         return json(403, { message: 'Invalid origin' })
-      sessions.delete(sid)
+      if (sid)
+        await (
+          await database()
+        )
+          .collection('sessions')
+          .deleteOne({ _id: digest(sid) })
       res.setHeader('Set-Cookie', setCookie('isah_session', '', 0))
       res.writeHead(204)
       return res.end()
@@ -66,7 +126,12 @@ export function googleAuth(env, register) {
       const state = random(),
         verifier = random(),
         browser = random()
-      attempts.set(browser, { state, verifier, expires: Date.now() + 600000 })
+      await (await database()).collection('oauthAttempts').insertOne({
+        _id: digest(browser),
+        state,
+        verifier,
+        expires: new Date(Date.now() + 600000),
+      })
       res.setHeader('Set-Cookie', setCookie('isah_google_flow', browser, 600))
       const params = new URLSearchParams({
         client_id: env.GOOGLE_CLIENT_ID,
@@ -82,8 +147,13 @@ export function googleAuth(env, register) {
       return redirect('https://accounts.google.com/o/oauth2/v2/auth?' + params)
     }
     const browser = cookie(req, 'isah_google_flow')
-    const flow = attempts.get(browser)
-    attempts.delete(browser)
+    const flow =
+      browser &&
+      (await (
+        await database()
+      )
+        .collection('oauthAttempts')
+        .findOneAndDelete({ _id: digest(browser) }))
     res.setHeader('Set-Cookie', setCookie('isah_google_flow', '', 0))
     const state = url.searchParams.get('state') || ''
     if (
@@ -127,13 +197,21 @@ export function googleAuth(env, register) {
         email: profile.email,
       }
       const role = await register(account)
-      const id = startSession(account.id)
-      sessions.delete(sid)
+      const pending = role === 'OWNER' && needsFactor(env, account.id)
+      const id = await startSession(await database(), account.id, { pending })
+      if (sid)
+        await (
+          await database()
+        )
+          .collection('sessions')
+          .deleteOne({ _id: digest(sid) })
       res.setHeader('Set-Cookie', [
         setCookie('isah_google_flow', '', 0),
-        setCookie('isah_session', id, 28800),
+        setCookie('isah_session', id, pending ? 300 : 28800),
       ])
-      redirect(role === 'OWNER' ? '/owner' : '/')
+      redirect(
+        pending ? '/signin?factor=owner' : role === 'OWNER' ? '/owner' : '/',
+      )
     } catch {
       fail('failed')
     }
@@ -141,13 +219,34 @@ export function googleAuth(env, register) {
 }
 
 // Called only after Google verification and database registration.
-export function startSession(accountId) {
+export async function startSession(
+  db,
+  accountId,
+  { pending = false, verified = false } = {},
+) {
   const id = random()
-  sessions.set(id, { expires: Date.now() + 28800000, account: { id: accountId } })
+  await db.collection('sessions').insertOne({
+    _id: digest(id),
+    accountId,
+    pending,
+    verified,
+    expires: new Date(Date.now() + (pending ? 300000 : 28800000)),
+  })
   return id
 }
 
-export function currentAccount(req) {
-  const session = sessions.get(cookie(req, 'isah_session'))
-  return session && session.expires > Date.now() ? { ...session.account, expiresAt: session.expires } : undefined
+export async function currentAccount(req, database) {
+  const sid = cookie(req, 'isah_session')
+  if (!sid) return
+  const session = await (await database()).collection('sessions').findOne({
+    _id: digest(sid),
+    expires: { $gt: new Date() },
+  })
+  if (session)
+    return {
+      pending: session.pending,
+      verified: session.verified,
+      id: session.accountId,
+      expiresAt: session.expires.getTime(),
+    }
 }

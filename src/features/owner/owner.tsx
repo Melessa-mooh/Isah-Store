@@ -1,3 +1,4 @@
+import { ApplicationReview, Delivery, StoreSettings } from './operations'
 import { Dropdown } from '../../shared/dropdown'
 import { InventoryDialog, type Stock, type Editor } from './inventory-dialog'
 import { RestockExport, type Restock } from './restock-export'
@@ -5,7 +6,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { BadgeDollarSign, Boxes, CalendarDays, ChartNoAxesCombined, CircleAlert, Wallet } from 'lucide-react'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, items, label, money, post, query, useApi, type Collection } from '../../shared/api'
+import { api, items, label, money, post, query, useApi, usePaged } from '../../shared/api'
 import { Empty, Failure, PageTitle, QueryView } from '../../shared/ui'
 
 type Dashboard = { netSales?: number; verifiedCollections?: number; outstandingCredit?: number; overdueBalance?: number; pendingOrders?: number; pendingPayments?: number; lowStockCount?: number;
@@ -45,7 +46,7 @@ export function Inventory() {
   const [plan, setPlan] = useState<Restock>()
   const [badPlan, setBadPlan] = useState<unknown>()
   const [busy, setBusy] = useState(false)
-  const stock = useApi<Collection<Stock>>('/owner/inventory' + query({status, size: 100}))
+  const stock = usePaged<Stock>('/owner/inventory' + query({status, size: 100}))
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true); setBadPlan(undefined); setPlan(undefined)
@@ -53,6 +54,7 @@ export function Inventory() {
     catch (problem) { setBadPlan(problem) } finally { setBusy(false) }
   }
   return <><PageTitle section="STORE MANAGEMENT" title="Inventory" description="Review stock levels and plan replenishment." action={<a className="button secondary" href="/api/v1/owner/reports/inventory?format=csv">Export inventory</a>} />
+    <Delivery />
     {editor && <InventoryDialog editor={editor} close={notice=>{
       setEditor(undefined)
       if (notice) {
@@ -81,11 +83,12 @@ export function Inventory() {
 type Customer = {id: string; legalName: string; email?: string; phone?: string; status: string}
 type Application = {id: string; customerName: string; requestedLimit: number; requestedDueDate: string; status: string}
 export function OwnerRecords({ credit = false }: { credit?: boolean }) {
-  const customers = useApi<Collection<Customer>>('/owner/customers', !credit)
-  const applications = useApi<Collection<Application>>('/owner/credit/applications', credit)
+  const customers = usePaged<Customer>('/owner/customers', !credit)
+  const applications = usePaged<Application>('/owner/credit/applications', credit)
   return <><PageTitle section="STORE MANAGEMENT" title={credit ? 'Credit applications' : 'Customers'} />
-    {credit ? <QueryView result={applications}>{(data) => items(data).length ? <ul className="records">{items(data).map((row) => <li key={row.id}><div><strong>{row.customerName}</strong><p>{money.format(row.requestedLimit)} · {row.requestedDueDate}</p></div><span className="pill">{label(row.status)}</span></li>)}</ul> : <Empty title="No credit applications" />}</QueryView>
+    {credit ? <QueryView result={applications}>{(data) => items(data).length ? items(data).map(row=><ApplicationReview key={row.id} row={row}/>) : <Empty title="No credit applications" />}</QueryView>
       : <QueryView result={customers}>{(data) => items(data).length ? <div className="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Status</th></tr></thead><tbody>{items(data).map((row) => <tr key={row.id}><td>{row.legalName}</td><td>{row.email}</td><td>{row.phone}</td><td>{label(row.status)}</td></tr>)}</tbody></table></div> : <Empty title="No customers found" />}</QueryView>}
+    {!credit && <StoreSettings />}
   </>
 }
 

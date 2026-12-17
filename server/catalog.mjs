@@ -1,3 +1,4 @@
+import { explain } from './restock.mjs'
 import { z } from 'zod'
 import {
   name,
@@ -6,6 +7,7 @@ import {
   id,
   ensure,
   page,
+  paging,
   publicRecord,
   search,
   once,
@@ -51,30 +53,31 @@ export async function inventory(db, category) {
       ...(category && { categoryId: name.parse(category) }),
     })
     .toArray()
-  return products.flatMap((p) =>
-    p.variants.map((v) => ({
-      variantId: v._id,
-      price: v.price / 100,
-      version: v.version ?? 0,
-      productName: p.name,
-      variantLabel: v.label,
-      unit: v.unit,
-      categoryName: p.categoryName,
-      categoryId: p.categoryId,
-      quantity: v.stockQty,
-      criticalThreshold: v.criticalThreshold,
-      lowThreshold: v.lowThreshold,
-      targetStock: v.targetStock,
-      status:
-        v.stockQty <= v.criticalThreshold
-          ? 'CRITICAL'
-          : v.stockQty <= v.lowThreshold
-            ? 'LOW'
-            : 'HEALTHY',
-    })),
-  )
+  return products.flatMap((p) => p.variants.map((v) => stockRow(p, v)))
 }
-export function catalog(router) {
+function stockRow(p, v) {
+  return {
+    variantId: v._id,
+    price: v.price / 100,
+    version: v.version ?? 0,
+    productName: p.name,
+    variantLabel: v.label,
+    unit: v.unit,
+    categoryName: p.categoryName,
+    categoryId: p.categoryId,
+    quantity: v.stockQty,
+    criticalThreshold: v.criticalThreshold,
+    lowThreshold: v.lowThreshold,
+    targetStock: v.targetStock,
+    status:
+      v.stockQty <= v.criticalThreshold
+        ? 'CRITICAL'
+        : v.stockQty <= v.lowThreshold
+          ? 'LOW'
+          : 'HEALTHY',
+  }
+}
+export function catalog(router, env) {
   router.get('/categories', async (req, res) => {
     const rows = await req.db
       .collection('categories')
@@ -243,12 +246,49 @@ export function catalog(router) {
     res.sendStatus(204)
   })
   router.get('/owner/inventory', async (req, res) => {
-    const rows = await inventory(req.db, req.query.category)
-    res.json(
-      rows.filter(
-        (row) => !req.query.status || row.status === req.query.status,
-      ),
-    )
+    const { size, index } = paging(req.query)
+    const filter = { active: true }
+    if (req.query.category) filter.categoryId = name.parse(req.query.category)
+    const status =
+      req.query.status &&
+      z.enum(['HEALTHY', 'CRITICAL', 'LOW']).parse(req.query.status)
+    const result = await req.db
+      .collection('products')
+      .aggregate([
+        { $match: filter },
+        { $sort: { _id: 1 } },
+        { $unwind: '$variants' },
+        {
+          $set: {
+            status: {
+              $cond: [
+                { $lte: ['$variants.stockQty', '$variants.criticalThreshold'] },
+                'CRITICAL',
+                {
+                  $cond: [
+                    { $lte: ['$variants.stockQty', '$variants.lowThreshold'] },
+                    'LOW',
+                    'HEALTHY',
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        ...(status ? [{ $match: { status } }] : []),
+        {
+          $facet: {
+            count: [{ $count: 'total' }],
+            rows: [{ $skip: index * size }, { $limit: size }],
+          },
+        },
+      ])
+      .next()
+    const content = result.rows.map((p) => stockRow(p, p.variants))
+    res.json({
+      content,
+      totalPages: Math.ceil((result.count[0]?.total ?? 0) / size),
+    })
   })
   router.post('/owner/inventory/restock-plan', async (req, res) => {
     const { categoryIds, useAi } = z
@@ -282,11 +322,14 @@ export function catalog(router) {
           row.lowThreshold +
           '.',
       }))
+    const assisted = useAi && (await explain(items, env))
     res.json({
       items,
-      summary: useAi
-        ? 'AI is unavailable. Priorities use stock thresholds.'
-        : 'Priorities use stock thresholds.',
+      summary: assisted
+        ? 'AI reason codes checked against stock levels for up to 30 items.'
+        : useAi
+          ? 'AI is unavailable. Priorities use stock thresholds.'
+          : 'Priorities use stock thresholds.',
     })
   })
 }

@@ -279,3 +279,10 @@ th { background: #def0e9ad }
 @media print {
   body { background: white }
 }
+
+.action-fields { min-width: 0; margin: 0; border: 0; padding: 0 }
+details.panel { margin-block: 12px; overflow-wrap: anywhere }
+details.panel > summary { color: var(--green); cursor: pointer; font-weight: 700 }
+details.panel[open] > summary { margin-bottom: 14px }
+details.panel form { margin-block: 14px }
+.review-dialog { max-height: 88dvh; overflow: auto }

@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import UseAnimations from 'react-useanimations'
 import { barChart2, creditCard, home, menu, notification, packageIcon, searchToX, shoppingBag, shoppingCart } from 'react-useanimations/icons'
 import { BarChart3, Bell, CreditCard, House, Menu, Package, Search, ShoppingBag, ShoppingCart, CircleAlert, Inbox } from 'lucide-react'
@@ -38,13 +37,13 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
   return <div className="failure" role="alert"><CircleAlert size={19} aria-hidden="true" /><span>{error instanceof Error ? error.message : 'Something went wrong.'}</span>{retry && <button type="button" className="button secondary compact" onClick={retry}>Retry</button>}</div>
 }
 
-export function QueryView<T>({ result, children }: { result: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+export function QueryView<T>({ result, children }: { result: UseQueryResult<T> & {paging?:{index:number;total:number;go:(index:number)=>void}}; children: (data: Exclude<T,undefined>) => ReactNode }) {
   if (result.isPending) return <div className="empty" role="status"><span className="spinner" />Loading…</div>
   if (result.isError) return <Failure error={result.error} retry={() => { void result.refetch() }} />
-  return children(result.data)
+  const p=result.paging
+  return <>{children(result.data as Exclude<T,undefined>)}{p && (p.total>1 || p.index>0) && <div className="pagination">
+    <button className="button secondary" disabled={p.index===0} onClick={()=>p.go(p.index-1)}>Previous</button>
+    <span>Page {p.index+1} of {Math.max(1,p.total)}</span>
+    <button className="button secondary" disabled={p.index+1>=p.total} onClick={()=>p.go(p.index+1)}>Next</button>
+  </div>}</>
 }
-
-export function SignInNotice({ owner = false }: { owner?: boolean }) {
-  return <Empty title={owner ? 'Sign in with your store owner account' : 'Sign in to your account'}><Link className="button primary" to={owner ? '/signin?role=owner' : '/signin'}>Sign in</Link></Empty>
-}
-
