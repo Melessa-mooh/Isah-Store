@@ -1,3 +1,4 @@
+import { InventoryDialog, type Stock, type Editor } from './inventory-dialog'
 import { RestockExport, type Restock } from './restock-export'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -34,8 +35,10 @@ export function DashboardPage() {
   </>}</QueryView></>
 }
 
-type Stock = { variantId: string; productName: string; variantLabel: string; categoryName: string; quantity: number; criticalThreshold: number; lowThreshold: number; status: string }
+
 export function Inventory() {
+  const [editor, setEditor] = useState<Editor>()
+  const [message, setMessage] = useState('')
   const statusOptions = ['HEALTHY', 'LOW', 'CRITICAL']
   const [status, setStatus] = useState(new URLSearchParams(location.search).get('status') || '')
   const [plan, setPlan] = useState<Restock>()
@@ -49,9 +52,25 @@ export function Inventory() {
     catch (problem) { setBadPlan(problem) } finally { setBusy(false) }
   }
   return <><PageTitle section="STORE MANAGEMENT" title="Inventory" description="Review stock levels and plan replenishment." action={<a className="button secondary" href="/api/v1/owner/reports/inventory?format=csv">Export inventory</a>} />
-    <div className="filters"><label>Stock status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{statusOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label></div>
-    <QueryView result={stock}>{(data) => items(data).length ? <div className="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Critical</th><th>Low</th><th>Status</th></tr></thead><tbody>{items(data).map((entry) => <tr key={entry.variantId}><td>{entry.productName}<small>{entry.variantLabel}</small></td><td>{entry.categoryName}</td><td>{entry.quantity}</td><td>{entry.criticalThreshold}</td><td>{entry.lowThreshold}</td><td><span className={'pill ' + (entry.status === 'HEALTHY' ? 'good' : entry.status === 'LOW' ? 'warning' : 'critical')}>{label(entry.status)}</span></td></tr>)}</tbody></table></div> : <Empty title="No matching stock records" />}</QueryView>
+    {editor && <InventoryDialog editor={editor} close={notice=>{
+      setEditor(undefined)
+      if (notice) {
+        setMessage(notice)
+        setPlan(undefined)
+        setBadPlan(undefined)
+      }
+    }}/>}
+    {message && <p className="inventory-message" role="status">{message}</p>}
+    <div className="filters">
+      <button type="button" className="button primary" disabled={busy} onClick={()=>setEditor({kind:'product'})}>Add product</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={()=>setEditor({kind:'category'})}>Add category</button>
+      <label>Stock status<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{statusOptions.map((value) => <option key={value} value={value}>{label(value)}</option>)}</select></label></div>
+    <QueryView result={stock}>{(data) => items(data).length ? <div className="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Critical</th><th>Low</th><th>Target</th><th>Status</th><th>Actions</th></tr></thead><tbody>{items(data).map((entry) => <tr key={entry.variantId}><td>{entry.productName}<small>{entry.variantLabel}</small></td><td>{entry.categoryName}</td><td>{money.format(entry.price)}</td><td>{entry.quantity} {entry.unit}</td><td>{entry.criticalThreshold}</td><td>{entry.lowThreshold}</td><td>{entry.targetStock ?? "—"}</td><td><span className={'pill ' + (entry.status === 'HEALTHY' ? 'good' : entry.status === 'LOW' ? 'warning' : 'critical')}>{label(entry.status)}</span></td><td><div className="actions">
+        <button className="button secondary compact" disabled={busy} onClick={()=>setEditor({kind:'adjust',row:entry})}>Adjust stock</button>
+        <button className="button secondary compact" disabled={busy} onClick={()=>setEditor({kind:'edit',row:entry})}>Edit variant</button>
+      </div></td></tr>)}</tbody></table></div> : <Empty title="No matching stock records" />}</QueryView>
     <section className="panel section"><div className="section-heading"><h2><Boxes size={22} /> Restock plan</h2></div><form className="actions" onSubmit={generate}><label className="check"><input type="checkbox" name="ai" defaultChecked />Request AI priorities and explanations</label><button className="button primary" disabled={busy}>{busy ? 'Generating…' : 'Generate plan'}</button></form>{Boolean(badPlan) && <Failure error={badPlan} />}
+      {plan?.summary && <p role='status'>{plan.summary}</p>}
       {plan && plan.items.length > 0 && <RestockExport plan={plan} />}
       {plan && (plan.items.length ? <ul className="records plain">{plan.items.map((entry) => <li key={entry.variantId}><div><strong>{entry.productName}</strong>{entry.variantLabel && <span> · {entry.variantLabel}</span>}{entry.priority && <p>Priority: {entry.priority}</p>}{entry.reason && <p>{entry.reason}</p>}</div><span>{entry.suggestedQuantity ?? 'Quantity needs owner input'}</span></li>)}</ul> : <Empty title="No variants need restocking" />)}
     </section>

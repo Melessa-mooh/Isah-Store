@@ -4,26 +4,36 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node server/local.mjs",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api": "node --env-file-if-exists=.env.local server/index.mjs",
+    "test": "node --test server/store.test.mjs",
+    "dev:local": "node server/local.mjs --temporary",
+    "web": "vite"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
     "@tanstack/react-query": "^5.90.0",
+    "express": "^5.3.0",
+    "lucide-react": "^0.554.0",
+    "mongodb": "^6.22.0",
+    "multer": "^2.5.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.10.0",
     "react-useanimations": "^3.0.0",
-    "lucide-react": "^0.554.0",
-    "recharts": "^3.5.0"
+    "recharts": "^3.5.0",
+    "sharp": "^0.34.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
+    "mongodb-memory-server-core": "^10.4.3",
     "typescript": "^5.9",
     "vite": "^7"
   }

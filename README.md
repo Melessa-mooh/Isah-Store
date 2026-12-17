@@ -2,7 +2,7 @@
 
 Isah Store is a mobile-friendly ordering and store management app for my mama sari-sari store. Customers can use the storefront to plan a pickup, choose cash or *utang* (store credit), and track what they owe. The owner workspace brings orders, stock levels, credit accounts, and payment receipts into one place.
 
-**Project status:** The customer and owner interfaces are implemented and still being polished. Google sign-in has a local server implementation. Live purchases, inventory updates, and financial records depend on the planned store backend.
+**Project status:** The customer and owner interfaces are implemented and still being polished. Google sign-in has a local server implementation. The Express API handles store transactions using MongoDB. Development mode uses a temporary replica set when no connection string is set.
 
 ## Customer features
 
@@ -16,7 +16,7 @@ Isah Store is a mobile-friendly ordering and store management app for my mama sa
 
 - **Monitor sales and collections.** The dashboard shows net sales and verified collections separately so an utang repayment can be tracked without counting it as another sale.
 - **Manage pickups.** Filter orders by customer, date, purchase mode, or pickup status. Open an order to review its items and mark it as preparing, ready, or completed.
-- **Review stock.** Check inventory by variant, filter by stock status, and request a restocking plan. The planned inventory service flags low and critical variants and calculates suggested quantities from owner-defined targets. AI helps prioritize those items and explain the recommendations. The owner can download a returned plan as CSV for Excel or Sheets, export JSON, or print and save it as a PDF.
+- **Review stock.** Check inventory by variant, filter by stock status, and request a restocking plan. The inventory service flags low and critical variants and calculates suggested quantities from owner-defined targets. Priorities currently follow stock thresholds. AI explanations are planned. The owner can download a returned plan as CSV for Excel or Sheets, export JSON, or print and save it as a PDF.
 - **Review accounts and receipts.** View customers and credit applications, inspect payment evidence, and confirm or reject a submitted receipt.
 
 ## Technology stack
@@ -27,11 +27,27 @@ Isah Store is a mobile-friendly ordering and store management app for my mama sa
 | Navigation and API data | React Router, TanStack Query | Handles page navigation, fetches records, and refreshes the interface after changes. |
 | Interface and charts | Responsive CSS, Inter, React UseAnimations, Lucide, Recharts | Provides shared layouts, accessible controls, icons, and sales charts. |
 | Authentication | Node.js middleware, Google OAuth 2.0, HTTP-only session cookies | Handles sign-in and registration in the local app. Sessions currently live in server memory. |
-| Planned store backend | Java, Spring Boot, Spring Security, Spring Data JPA | Will enforce permissions and business rules for checkout, inventory, credit, and payments. |
-| Planned data storage | MySQL, Flyway, private file storage | Will persist store records, version the database schema, and protect receipts and signed agreements. |
+| Store API | Node.js, Express, Zod | Validates requests, checks Google sessions and enforces customer and owner roles. |
+| Storage | MongoDB replica set | Stores product variants, orders, private payment evidence, stock movements and credit ledger entries. |
+
+## Run the store
+
+With Node.js 22.12 or newer, run npm ci and then npm run dev. Open http://127.0.0.1:5173. The first temporary run downloads MongoDB. Only categories are seeded.
+
+- **Temporary database** — Leave MONGODB_URI empty or run npm run dev:local. Closing the server discards the data. Use test records only.
+- **Persistent database** — Copy .env.example to .env.local on a fresh checkout. Set MONGODB_URI to your Atlas or replica set connection string and MONGODB_DB to the database name. Restart npm run dev. A failed connection returns an error so you can fix the configuration.
+- **Google access** — Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Register http://127.0.0.1:5173/api/v1/auth/google/callback with Google. Set GOOGLE_OWNER_SUB to the verified owner account subject. Sessions expire after eight hours or a server restart.
+- **Separate processes** — npm run api listens on loopback port 8080 by default. Run npm run web in a second terminal with API_PROXY_TARGET pointing to that server. Production hosting needs a same-origin proxy for /api/v1 and an SPA fallback.
+- **Checks** — npm test runs against an isolated MongoDB replica set. npm run build checks TypeScript and bundles the frontend. GET /api/v1/health checks database connectivity.
+
+## Store API
+
+Owner requests require the Google owner session. For POST and PATCH requests, use the configured app origin. Financial actions require an Idempotency-Key header that stays the same across retries. Amounts use pesos at the API boundary and integer centavos in storage. Reporting days use Manila time.
+
+- POST /api/v1/owner/products accepts name, categoryId, optional description and imageUrl, and a variants array. Each variant needs label, unit, price, stockQty, criticalThreshold and lowThreshold. targetStock is optional.
+- POST /api/v1/owner/inventory/adjustments accepts variantId, signed delta and reason.
+- POST /api/v1/owner/orders/:id/cash-payment accepts amount, evidenceFileId and note. Upload the receipt first through POST /api/v1/files with purpose PAYMENT_PROOF and a file field.
 
 ## Still in development
 
-The next major step is connecting the screens to persistent store services under `/api/v1`. Checkout needs to update the order, stock, and credit balance together. Payment verification needs to record a repayment exactly once. Until those services are available, the storefront can be explored locally and data-dependent screens show a service message.
-
-Other planned work includes product and stock editing, credit approval and agreement signing, payment reversals, and further mobile and accessibility polish.
+Credit onboarding, signed agreement creation, payment method setup, reversals, email delivery, gift administration, AI explanations and owner editing screens remain in progress. Credit checkout requires an active agreement and credit cycle. Online repayments require a configured payment method. Production deployment also needs persistent sessions and owner MFA.
